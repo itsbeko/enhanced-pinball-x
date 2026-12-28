@@ -264,6 +264,9 @@ private:
 
    RenderTarget* m_pOffscreenBackBufferTexture1 = nullptr;
    RenderTarget* m_pOffscreenBackBufferTexture2 = nullptr;
+   bool m_epx = false; // EPX : affichage par zones actif pour cette image
+   std::unique_ptr<RenderTarget> m_epxTampons[4]; // lumière venant de dessous, dans sa propre image
+   RenderTarget* GetTransmissionTexture(const int tampon = 0);
    RenderTarget* GetPreviousBackBufferTexture() const { return m_pOffscreenBackBufferTexture2; } // Same as back buffer but for previous frame
    void SwapBackBufferRenderTargets();
 

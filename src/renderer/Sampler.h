@@ -1,7 +1,12 @@
 // license:GPLv3+
 
 #pragma once
+#include "EpxRect.h"
+#include <deque>
+#include <mutex>
+#include <vector>
 
+#include <atomic>
 #include <mutex>
 #include <string>
 using std::string;
@@ -67,6 +72,33 @@ public:
 
    const SurfaceType m_type;
    const string m_name;
+
+   // VPin : suivi pour le calque automatique
+   std::atomic<unsigned int> m_vpinVersion { 0 }; // augmente a chaque nouveau contenu
+   bool m_vpinEcran = false; // contenu calcule par la puce graphique
+   bool m_vpinOpaque = false;
+   const uint64_t m_epxNumero = EpxNumero();
+   // EPX : points changes par chaque nouveau contenu (afficheurs), pour ne redessiner qu'eux
+   struct EpxContenu { unsigned int version; std::vector<uint8_t> points; };
+   mutable std::mutex m_epxVerrou;
+   std::deque<EpxContenu> m_epxContenus;
+   bool EpxPoints(const unsigned int de, const unsigned int a, std::vector<uint8_t>& pts) const
+   {
+      const std::lock_guard<std::mutex> g(m_epxVerrou);
+      pts.clear();
+      unsigned int n = 0;
+      for (const EpxContenu& c : m_epxContenus)
+         if (c.version > de && c.version <= a)
+         {
+            if (c.points.empty() || (!pts.empty() && pts.size() != c.points.size()))
+               return false;
+            if (pts.empty()) pts = c.points;
+            else for (size_t i = 0; i < pts.size(); i++) pts[i] |= c.points[i];
+            n++;
+         }
+      return n != 0 && n == a - de;
+   }
+   class RenderTarget* m_epxCible = nullptr; // EPX : image calculée d'où vient cette texture
 
 private:
    const bool m_ownTexture;

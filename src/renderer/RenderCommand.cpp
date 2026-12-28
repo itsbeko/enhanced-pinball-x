@@ -5,6 +5,8 @@
 
 #include "parts/Collection.h"
 #include "renderer/Renderer.h"
+#include "renderer/Epx.h"
+#include "renderer/EpxCopie.h"
 #include "renderer/VRDevice.h"
 
 #include <iomanip>
@@ -36,8 +38,45 @@ bool RenderCommand::IsFullClear(const bool hasDepth) const
       return false;
 }
 
+#if defined(ENABLE_BGFX)
+// EPX : envoie le dessin prêt, une fois par zone à refaire qu'il touche
+static void Envoie(RenderDevice* const rd, const bgfx::ProgramHandle prog, const Epx::Boite& place, const vector<Epx::Rect>* const siens)
+{
+   const vector<Epx::Rect>* const rects = Epx::s_rects && siens ? siens : Epx::s_rects;
+   if (rects == nullptr)
+   {
+      bgfx::submit(rd->m_activeViewId, prog);
+      return;
+   }
+   const Epx::Rect* attente = nullptr;
+   for (const Epx::Rect& r : *rects)
+   {
+      if (!siens && !r.b.Touche(place))
+         continue;
+      if (attente)
+      {
+         bgfx::setScissor(attente->x, attente->y, attente->w, attente->h);
+         bgfx::submit(rd->m_activeViewId, prog, 0, BGFX_DISCARD_NONE);
+      }
+      attente = &r;
+   }
+   if (attente)
+   {
+      bgfx::setScissor(attente->x, attente->y, attente->w, attente->h);
+      bgfx::submit(rd->m_activeViewId, prog);
+   }
+   else
+      bgfx::discard();
+}
+#endif
+
 void RenderCommand::Execute(const int nInstances, const bool log)
 {
+   const Epx::Boite epxPlace { m_epxPlace.x0, m_epxPlace.y0, m_epxPlace.x1, m_epxPlace.y1 };
+   if ((m_epxNul && Epx::s_actif) || (Epx::s_sansVide && m_command == RC_CLEAR) || (!Epx::s_sauf.empty() && m_command == RC_DRAW_MESH && m_mb->m_name == Epx::s_sauf))
+      return;
+   if (Epx::s_rects && m_epxRects ? m_epxRects->empty() && !m_epxPhoto : Epx::s_rects && IsDrawCommand() && std::ranges::none_of(*Epx::s_rects, [&](const Epx::Rect& r) { return r.b.Touche(epxPlace); }))
+      return;
    if (log)
    {
       PLOGI << ToString(false);
@@ -101,6 +140,26 @@ void RenderCommand::Execute(const int nInstances, const bool log)
       //CHECKD3D(m_rd->GetCoreDevice()->EndScene());
       #endif
 
+      if (Epx::s_rects)
+      {
+         static const vector<Epx::Rect> aucun;
+         if (m_copyColor && m_copySrcLayer <= 0 && EpxCopie::Fait(m_rd, m_epxPhoto ? m_epxPhoto : m_copyFrom, m_copyTo, m_copyDepth, m_epxPhoto ? *m_epxRectsPhoto : aucun)
+            && EpxCopie::Fait(m_rd, m_copyFrom, m_copyTo, m_copyDepth, m_epxRects ? *m_epxRects : *Epx::s_rects))
+            break;
+         // Toutes les couleurs, puis toutes les profondeurs : la bibliotheque graphique en fait un seul ordre
+         for (int sorte = 0; sorte < 2; sorte++)
+         {
+            const bool couleur = sorte == 0 && m_copyColor, profondeur = sorte == 1 && m_copyDepth;
+            if (!couleur && !profondeur)
+               continue;
+            if (m_epxPhoto)
+               for (const Epx::Rect& r : *m_epxRectsPhoto)
+                  m_epxPhoto->CopyTo(m_copyTo, couleur, profondeur, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h, m_copySrcLayer);
+            for (const Epx::Rect& r : m_epxRects ? *m_epxRects : *Epx::s_rects)
+               m_copyFrom->CopyTo(m_copyTo, couleur, profondeur, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h, m_copySrcLayer);
+         }
+         break;
+      }
       m_copyFrom->CopyTo(m_copyTo, m_copyColor, m_copyDepth,
          (int) m_copySrcRect.x, (int) m_copySrcRect.y, (int) m_copySrcRect.z, (int) m_copySrcRect.w, 
          (int) m_copyDstRect.x, (int) m_copyDstRect.y, (int) m_copyDstRect.z, (int) m_copyDstRect.w, m_copySrcLayer);
@@ -133,7 +192,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          bgfx::setVertexBuffer(0, &tvb);
          bgfx::setInstanceCount(nInstances);
          bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP);
-         bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
+         Envoie(m_rd, m_shader->GetCore(), epxPlace, m_epxRects);
 
          #elif defined(ENABLE_OPENGL)
          void* bufvb;
@@ -171,7 +230,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
          bgfx::setVertexBuffer(0, &tvb);
          bgfx::setInstanceCount(nInstances);
          bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_TRISTRIP);
-         bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
+         Envoie(m_rd, m_shader->GetCore(), epxPlace, m_epxRects);
 
          #elif defined(ENABLE_OPENGL)
          void* bufvb;
@@ -230,7 +289,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
                bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_POINTS);
             else
                assert(false); // Unsupported primitive type
-            bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
+            Envoie(m_rd, m_shader->GetCore(), epxPlace, m_epxRects);
 
             #elif defined(ENABLE_OPENGL)
             //assert(0 <= m_mb->m_vb->GetVertexOffset() && m_mb->m_vb->GetVertexOffset() + m_indicesCount <= m_mb->m_vb->GetSharedBuffer()->GetCount());
@@ -267,7 +326,7 @@ void RenderCommand::Execute(const int nInstances, const bool log)
             case RenderDevice::POINTLIST: bgfx::setState(m_rd->m_bgfxState | BGFX_STATE_PT_POINTS); break;
             default: assert(false); break; // Unsupported primitive type
             }
-            bgfx::submit(m_rd->m_activeViewId, m_shader->GetCore());
+            Envoie(m_rd, m_shader->GetCore(), epxPlace, m_epxRects);
 
             #elif defined(ENABLE_OPENGL)
             const int indexOffset = m_mb->m_ib->GetOffset() + m_startIndex * m_mb->m_ib->m_sizePerIndex;

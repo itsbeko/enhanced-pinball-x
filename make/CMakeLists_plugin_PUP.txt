@@ -143,14 +143,18 @@ if(BUILD_SHARED AND NOT (PLATFORM STREQUAL "windows" AND NOT MSVC))
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL364.dll" "${PLUGINS_DIR}/pup/SDL364.dll"
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL3_image64.dll" "${PLUGINS_DIR}/pup/SDL3_image64.dll"
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL3_ttf64.dll" "${PLUGINS_DIR}/pup/SDL3_ttf64.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libiconv-2.dll" "${PLUGINS_DIR}/pup/libiconv-2.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libbz2-1.dll" "${PLUGINS_DIR}/pup/libbz2-1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/liblzma-5.dll" "${PLUGINS_DIR}/pup/liblzma-5.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libwinpthread-1.dll" "${PLUGINS_DIR}/pup/libwinpthread-1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/zlib1.dll" "${PLUGINS_DIR}/pup/zlib1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy ${PUP_FFMPEG_DLLS} "${PLUGINS_DIR}/pup"
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/pupdmd64.dll" "${PLUGINS_DIR}/pup/pupdmd64.dll"
             )
+            if(PUP_FFMPEG_DLLS)
+               add_custom_command(TARGET PUPPlugin POST_BUILD
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libiconv-2.dll" "${PLUGINS_DIR}/pup/libiconv-2.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libbz2-1.dll" "${PLUGINS_DIR}/pup/libbz2-1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/liblzma-5.dll" "${PLUGINS_DIR}/pup/liblzma-5.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libwinpthread-1.dll" "${PLUGINS_DIR}/pup/libwinpthread-1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/zlib1.dll" "${PLUGINS_DIR}/pup/zlib1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy ${PUP_FFMPEG_DLLS} "${PLUGINS_DIR}/pup"
+               )
+            endif()
          elseif (ARCH STREQUAL "x86")
             file(GLOB PUP_FFMPEG_DLLS
                "${RUNTIME_LIBS_DIR}/avcodec-*.dll"

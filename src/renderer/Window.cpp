@@ -2,6 +2,7 @@
 
 #include "core/stdafx.h"
 #include "Window.h"
+#include "EpxEcran.h"
 
 #include "core/VPApp.h"
 #include "parts/Collection.h"
@@ -91,6 +92,8 @@ Window::Window(const string& title, const Settings& settings, VPXWindowId window
    }
    int wnd_x = selectedDisplay.left;
    int wnd_y = selectedDisplay.top;
+   if (m_windowId == VPXWindowId::VPXWINDOW_Playfield)
+      EpxCaleSurEcran(selectedDisplay.left, selectedDisplay.top);
 
    // Search for the request fullscreen exclusive display mode, eventually falling back to windowed mode
    const SDL_DisplayMode* fullscreenDisplayMode = nullptr;
@@ -514,7 +517,7 @@ void RenderOutput::SetMode(const Settings& settings, OutputMode mode)
       m_embeddedWindow = nullptr;
       if (m_mode == OM_WINDOW && m_window == nullptr)
       {
-         m_window = std::make_unique<Window>(m_windowId == VPXWindowId::VPXWINDOW_Playfield ? "Visual Pinball Player"s
+         m_window = std::make_unique<Window>(m_windowId == VPXWindowId::VPXWINDOW_Playfield ? "Enhanced Pinball X"s
                : m_windowId == VPXWindowId::VPXWINDOW_Backglass                             ? "Visual Pinball Backglass"s
                : m_windowId == VPXWindowId::VPXWINDOW_ScoreView                             ? "Visual Pinball Score View"s
                : m_windowId == VPXWindowId::VPXWINDOW_Topper                                ? "Visual Pinball Topper"s

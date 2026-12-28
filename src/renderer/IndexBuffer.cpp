@@ -251,6 +251,15 @@ void IndexBuffer::LockUntyped(void*& data, const unsigned int offset, const unsi
 
 void IndexBuffer::Unlock()
 {
+   if (const auto& v = m_sharedBuffer->m_lock; v.data != nullptr && v.size == m_size && m_count < 1500000)
+   {
+      m_epxIndices.resize(m_count);
+      for (unsigned int i = 0; i < m_count; i++)
+         m_epxIndices[i] = m_indexFormat == FMT_INDEX16 ? ((const uint16_t*)v.data)[i] : ((const uint32_t*)v.data)[i];
+      m_epxVersion++;
+   }
+   else
+      m_epxIndices.clear();
    m_sharedBuffer->Unlock();
 }
 

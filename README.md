@@ -1,40 +1,73 @@
-# Visual Pinball
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="launcher/logo/epx-logo.png">
+    <img src="launcher/logo/epx-logo-dark.png" width="560" alt="Enhanced Pinball X">
+  </picture>
+</p>
 
-*An open source pinball table editor and simulator.*
+Enhanced Pinball X (EPX) plays Visual Pinball X tables (`.vpx`) smoothly on small graphics chips. It is a fork of [Visual Pinball X](https://github.com/vpinball/vpinball) with a different way of drawing: **only what changes on screen is drawn again**.
 
-This project was started by Randy Davis, open sourced in 2010 and continued by the Visual Pinball development team. This is the official repository.
+You do not have to convert or edit your tables. ROMs, score displays (DMD) and backglasses work as they do in Visual Pinball.
 
-## Features
+<!-- BENCHMARK -->
 
-- Simulates pinball table physics and renders the table with DirectX, OpenGL or [bgfx](https://bkaradzic.github.io/bgfx/overview.html)
-- Simple editor to (re-)create any kind of pinball table
-- Live editing of most content within the rendered viewport
-- Table logic (and game rules) can be controlled via Visual Basic Script
-- Over 1050 real/unique pinball machines from ~100 manufacturers, plus over 550 original creations were rebuilt/designed using the Visual Pinball X editor (over 3000 if one counts all released tables, incl. MODs and different variants), and even more when including its predecessor versions (Visual Pinball 9.X)
-- Emulation of real pinball machines via [PinMAME](https://github.com/vpinball/pinmame) is possible via Visual Basic Script (Visual PinMAME), or via the libPinMAME-API/plugin
-- Supports configurable camera views (e.g. to allow for correct display in virtual pinball cabinets)
-- Support for Tablet/Touch input, Joypads, or specialized pinball controllers
-- Support for Stereo3D output
-- Support for Head tracking via BAM
-- Support for VR/XR HMD rendering (including [PUP](https://www.nailbuster.com/wikipinup), [B2S](https://github.com/vpinball/b2s-backglass) backglass and DMD output support)
-- Support for WCG/HDR rendering (for now only via the BGFX (D3D11/12) build)
-- Support for Windows (x86), Linux (x86/Arm, incl. RaspberryPi and RK3588), macOS, iOS/tvOS, Android (the latter builds are also available via the respective app stores for free)
-- Plugin system to drive/fuel all kinds of displays (DMD, backglass, etc), add custom/dynamically-changed content (PUP, Serum, etc), direct output framework (DOF), sensors, and much more (WIP)
+## Play
 
-## Download
+1. Download EPX for Windows or Linux and unzip it.
+2. Start `EPX`.
+3. Drop a table, or a folder of tables, on the window. Press **Play**.
 
-All releases are available on the [releases page](https://github.com/vpinball/vpinball/releases).
+Keep the files that came with a table next to it:
 
-## Documentation
+```
+My Table/
+  My Table.vpx
+  My Table.directb2s       backglass, optional
+  pinmame/roms/rom.zip     ROM, if the table needs one
+```
 
-Documentation is currently sparse. Check the [docs](docs) directory for various guides and references.
+Tables and ROMs are not included.
 
-An [unofficial wiki](https://github.com/dekay/vpinball-wiki) is currently being developed. Community contributions, suggestions, and help are welcome to improve the resource for all users.
+| Key | |
+|---|---|
+| Left / right Shift | Flippers |
+| Enter | Plunger |
+| 5 | Coin |
+| 1 | Start |
+| F12 | All the settings |
+| Esc | Menu, quit |
 
-## How to build
+You need a 64-bit processor with AVX2 (most since 2013) and a graphics chip with Vulkan. On Linux, you need glibc 2.38 or newer (Debian 13, Ubuntu 24.04, Fedora 39).
 
-Build instructions are available in the [make directory README](make/README.md).
+## What is different from Visual Pinball X
 
-## Participate
+- **Only the changes are drawn.** The screen is cut into 64 × 64 cells. EPX works out which cells a moving ball, a flipper or a lamp can touch, and leaves the others alone. When nothing changes, nothing is drawn.
+- **Two picture modes.** *Exact* aims for the same picture as Visual Pinball X. *Performance* is for small graphics chips: shorter lamp fades, simpler clear plastics, lighter colours, and a resolution the engine chooses for each table from its own measurements.
+- **Graphics are prepared before the game.** What the graphics driver has to compile is compiled behind the loading screen, not in the middle of your first ball.
+- **One page of settings.** `EPX.epx` has a `[Settings]` section with plain names: `MaxFPS`, `Backglass`, `DMD`… A file with the table's name next to it (`My Table.epx`) changes one table only.
+- **A launcher** in English and French.
 
-Read through our [contribution](CONTRIBUTING.md) rules carefully before opening PRs, please.
+## Known limits
+
+- When a large part of the lamps flash at once, much of the screen really does change, and those frames take longer.
+- The engine draws with Vulkan.
+- On Windows, this version does not play PuP videos, and does not drive ZeDMD panels or DOF feedback hardware.
+- EPX does not replace the table editor. Use Visual Pinball X to make tables.
+
+If a table looks wrong or runs badly, please open an issue with the table's name and version, your graphics chip, and `last-game.log` (Windows: `%APPDATA%\EPX`, Linux: `~/.local/share/EPX`). Please do not report EPX problems to the Visual Pinball team. The rules for issues and pull requests are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Build
+
+The engine builds like Visual Pinball X: see [make/README.md](make/README.md). Use the BGFX renderer. On Windows, `platforms/windows-x64/external-epx.sh` builds the libraries without MSYS2; on Linux, use `platforms/linux-x64/external-epx.sh`. Both apply the EPX fixes to bgfx, and the Linux one also fixes PinMAME's timing.
+
+The launcher is in [`launcher/`](launcher) (Rust): `cargo build --release`.
+
+The code of EPX is in `src/renderer/Epx*.h`, `src/renderer/VPin*.h` and `src/core/EpxReglages.h`. Its comments are in French.
+
+## Credits and licence
+
+EPX exists because of [Visual Pinball X](https://github.com/vpinball/vpinball) and the people who have built it since 2000: Randy Davis, the Visual Pinball development team and its contributors. It also uses [PinMAME](https://github.com/vpinball/pinmame), [bgfx](https://github.com/bkaradzic/bgfx), [SDL](https://www.libsdl.org) and the other libraries listed in [docs/license.txt](docs/license.txt). The launcher uses the Liberation Sans font (SIL Open Font License 1.1). EPX is not made or endorsed by the Visual Pinball team.
+
+The code added for EPX is under the GNU GPL v3 or later. Files that come from Visual Pinball X keep their own licence: most are GPL v3 or later, and some are still under an older licence that **forbids selling them or using them in a commercial product**. Because EPX contains both, it is free and must stay free. See [LICENSE](LICENSE).
+
+EPX was written with the help of an AI, then measured and checked on real tables.

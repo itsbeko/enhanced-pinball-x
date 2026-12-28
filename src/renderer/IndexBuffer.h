@@ -1,6 +1,7 @@
 // license:GPLv3+
 
 #pragma once
+#include "EpxRect.h"
 
 #include "typedefs3D.h"
 
@@ -80,12 +81,12 @@ public:
    };
    vector<PendingUpload> m_pendingUploads;
 
-protected:
    PendingUpload m_lock = { nullptr, 0, 0, nullptr
 #if defined(ENABLE_BGFX)
       ,nullptr
 #endif
    };
+protected:
    vector<Buf*> m_buffers;
    unsigned int m_count = 0;
 };
@@ -124,6 +125,9 @@ public:
 
    void ApplyOffset(std::shared_ptr<VertexBuffer> vb);
 
+   vector<uint32_t> m_epxIndices; // EPX
+   unsigned int m_epxVersion = 0;
+   const uint64_t m_epxNumero = EpxNumero();
    RenderDevice* const m_rd;
    const unsigned int m_count;
    const Format m_indexFormat;

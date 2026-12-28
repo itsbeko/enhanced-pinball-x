@@ -323,6 +323,8 @@ if(PLATFORM STREQUAL "windows")
       dinput8.lib
       $<IF:$<STREQUAL:${ARCH},x64>,freeimage64.lib,freeimage.lib>
       $<IF:$<STREQUAL:${ARCH},x64>,SDL364.lib,SDL3.lib>
+      $<IF:$<STREQUAL:${ARCH},x64>,SDL3_image64.lib,SDL3_image.lib>
+      $<IF:$<STREQUAL:${ARCH},x64>,SDL3_ttf64.lib,SDL3_ttf.lib>
    )
 
    if(RENDERER STREQUAL "BGFX")
@@ -355,7 +357,7 @@ if(PLATFORM STREQUAL "windows")
    )
 
    if(RENDERER STREQUAL "BGFX")
-      set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${ARCH},x64>,VPinballX_BGFX64,VPinballX_BGFX>")
+      set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${ARCH},x64>,epx-engine,epx-engine32>")
    elseif(RENDERER STREQUAL "GL")
       set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${ARCH},x64>,VPinballX_GL64,VPinballX_GL>")
    else()
@@ -391,6 +393,8 @@ if(PLATFORM STREQUAL "windows")
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,freeimage64.dll,freeimage.dll>" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SciLexerVP64.dll,SciLexerVP.dll>" "$<TARGET_FILE_DIR:vpinball>"
          COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SDL364.dll,SDL3.dll>" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SDL3_image64.dll,SDL3_image.dll>" "$<TARGET_FILE_DIR:vpinball>"
+         COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/$<IF:$<STREQUAL:${ARCH},x64>,SDL3_ttf64.dll,SDL3_ttf.dll>" "$<TARGET_FILE_DIR:vpinball>"
       )
       if(RENDERER STREQUAL "BGFX")
          add_custom_command(TARGET vpinball POST_BUILD
@@ -602,7 +606,7 @@ elseif(PLATFORM STREQUAL "macos")
 
    target_link_libraries(vpinball PUBLIC $<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx,glad>)
 
-   set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,VPinballX_BGFX,VPinballX_GL>")
+   set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,epx,epx_gl>")
 
    set_target_properties(vpinball PROPERTIES
       RUNTIME_OUTPUT_NAME "${RUNTIME_OUTPUT_NAME}"
@@ -736,7 +740,7 @@ elseif(PLATFORM STREQUAL "linux")
 
    target_link_libraries(vpinball PUBLIC $<IF:$<STREQUAL:${RENDERER},BGFX>,bgfx,glad>)
 
-   set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,VPinballX_BGFX,VPinballX_GL>")
+   set(RUNTIME_OUTPUT_NAME "$<IF:$<STREQUAL:${RENDERER},BGFX>,epx,epx_gl>")
 
    set_target_properties(vpinball PROPERTIES
       RUNTIME_OUTPUT_NAME "${RUNTIME_OUTPUT_NAME}"

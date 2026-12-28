@@ -2,6 +2,7 @@
 
 #include "core/stdafx.h"
 #include "RenderTarget.h"
+#include "VPin.h"
 
 #include "parts/Collection.h"
 #include "renderer/RenderDevice.h"
@@ -129,12 +130,11 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
    // FIXME most render target are not blit destination and are only used as write target then GPU sampling
    default: texFlags = BGFX_TEXTURE_RT | BGFX_TEXTURE_BLIT_DST; break;
    }
-   bgfx::TextureFormat::Enum m_colorFormat;
    switch (format)
    {
    case colorFormat::RED16F: m_colorFormat = bgfx::TextureFormat::R16F; break;
    case colorFormat::RG16F: m_colorFormat = bgfx::TextureFormat::RG16F; break;
-   case colorFormat::RGB16F: m_colorFormat = bgfx::TextureFormat::RGBA16F; break;
+   case colorFormat::RGB16F: m_colorFormat = VPin::Pixels32() ? bgfx::TextureFormat::RG11B10F : bgfx::TextureFormat::RGBA16F; break;
    case colorFormat::RGBA16F: m_colorFormat = bgfx::TextureFormat::RGBA16F; break;
    case colorFormat::RGB32F: m_colorFormat = bgfx::TextureFormat::RGBA32F; break;
    case colorFormat::RGBA32F: m_colorFormat = bgfx::TextureFormat::RGBA32F; break;
@@ -148,6 +148,7 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
    }
    m_color_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_colorFormat, texFlags);
    m_color_sampler = std::make_shared<Sampler>(m_rd, name + ".Color", m_type, m_color_tex, m_colorFormat, m_width, m_height, false);
+   m_color_sampler->m_epxCible = this;
 
    if (m_shared_depth)
    {
@@ -172,12 +173,14 @@ RenderTarget::RenderTarget(RenderDevice* const rd, const SurfaceType type, const
          // Create a non-MSAA texture to resolve the MSAA depth buffer into. Note that BGFX is inconsistent regarding depth buffer resolve: OpenGL will resolve it while other platforms don't.
          m_depth_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, BGFX_TEXTURE_RT);
          m_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".Depth", m_type, m_depth_tex, m_depthFormat, m_width, m_height, false);
+         m_depth_sampler->m_epxCible = this;
          m_depth_sampler->m_msaaDepthResolve = this;
       }
       else
       {
          m_depth_tex = bgfx::createTexture2D(m_width, m_height, false, m_nLayers, m_depthFormat, texFlags);
          m_depth_sampler = std::make_shared<Sampler>(m_rd, name + ".Depth", m_type, m_depth_tex, m_depthFormat, m_width, m_height, false);
+         m_depth_sampler->m_epxCible = this;
       }
    }
 

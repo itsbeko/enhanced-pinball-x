@@ -2,6 +2,7 @@
 
 #include "core/stdafx.h"
 #include "Renderer.h"
+#include "VPin.h"
 
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
@@ -23,6 +24,10 @@
 #include "utils/color.h"
 
 #include "ThreadPool.h"
+#include "renderer/VPinCadre.h"
+#include "renderer/RenderFrame.h"
+#include "renderer/Epx.h"
+#include "renderer/EpxDefinition.h"
 
 
 #ifdef __LIBVPINBALL__
@@ -54,6 +59,8 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
    m_HDRforceDisableToneMapper = m_table->m_settings.GetPlayer_HDRDisableToneMapper();
    Settings::SetTableOverride_Exposure_Default(m_table->GetExposure());
    m_exposure = m_table->m_settings.GetTableOverride_Exposure();
+   EpxPerf::Regle(m_table->m_settings.GetPlayer_EpxPerformance()); // avant de creer les images de travail
+   PLOGI << "EPX performance : " << EpxPerf::choix;
    m_dynamicAO = m_table->m_settings.GetPlayer_DynamicAO();
    m_disableAO = m_table->m_settings.GetPlayer_DisableAO();
    m_vrPreview = (VRPreviewMode)m_table->m_settings.GetPlayer_VRPreview();
@@ -132,7 +139,11 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
       m_renderWidth = wnd->GetPixelWidth();
       m_renderHeight = wnd->GetPixelHeight();
    }
-   const float AAfactor = m_table->m_settings.GetPlayer_AAFactor();
+   const float epxCadence = EpxDefinition::Cadence(g_pplayer->GetTargetRefreshRate(), wnd->GetRefreshRate());
+   const float AAfactor = EpxDefinition::Ici().Choisit(g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Preferences, "epx-definition.txt"), m_table->m_filename.filename().string(), m_table->m_settings.GetPlayer_AAFactor(), epxCadence);
+   if (AAfactor < 1.f && m_sharpen == 0 && EpxPerf::Definition())
+      m_sharpen = 1; // definition baissee par le moteur : la nettete compense
+   PLOGI << "EPX definition : " << AAfactor << " pour " << epxCadence << " images/s ; prix connu " << EpxDefinition::Ici().Prix() << " ms ; nettete " << m_sharpen;
    const int renderWidthAA = (int)((float)m_renderWidth * AAfactor);
    const int renderHeightAA = (int)((float)m_renderHeight * AAfactor);
 
@@ -339,6 +350,8 @@ Renderer::Renderer(PinTable* const table, VPX::Window* wnd, VideoSyncMode& syncM
 
 Renderer::~Renderer()
 {
+   EpxDefinition::Ici().Fin();
+   for (auto& t : m_epxTampons) t = nullptr; // avant la carte graphique, pas apres
    m_gpu_profiler.Shutdown();
    m_ballMeshBuffer = nullptr;
    #ifdef DEBUG_BALL_SPIN
@@ -1481,19 +1494,35 @@ void Renderer::SetupCRTRender(int profile, const bool isBackdrop, const vec3& co
    m_renderDevice->m_DMDShader->SetTechnique(SHADER_TECHNIQUE_display_CRT_world);
 }
 
+// EPX : une image par etape (lumiere : 0 brute, 1 flou, 2 finie ; halo : 3 fini), pour ne refaire que leurs zones changees
+RenderTarget* Renderer::GetTransmissionTexture(const int tampon)
+{
+   if (!m_epx)
+      return tampon == 1 ? GetBloomTmpBufferTexture() : GetBloomBufferTexture();
+   if (!m_epxTampons[tampon])
+      m_epxTampons[tampon].reset(GetBloomBufferTexture()->Duplicate("EpxTampon" + std::to_string(tampon)));
+   return m_epxTampons[tampon].get();
+}
+
 void Renderer::DrawBulbLightBuffer()
 {
+   static const bool vpinTampon = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "tampon");
+   if (vpinTampon)
+   {
+      m_renderDevice->m_basicShader->SetTextureNull(SHADER_tex_base_transmission);
+      return;
+   }
    RenderPass* const initial_rt = m_renderDevice->GetCurrentPass();
    static int id = 0; id++;
 
    // switch to 'bloom' output buffer to collect all bulb lights
-   m_renderDevice->SetRenderTarget("Transmitted Light " + std::to_string(id) + " Clear", GetBloomBufferTexture(), false);
+   m_renderDevice->SetRenderTarget("Transmitted Light " + std::to_string(id) + " Clear", GetTransmissionTexture(), false);
    m_renderDevice->ResetRenderState();
    m_renderDevice->Clear(clearType::TARGET, 0x00000000);
 
    // Draw bulb lights
    m_render_mask |= Renderer::LIGHT_BUFFER;
-   m_renderDevice->SetRenderTarget("Transmitted Light " + std::to_string(id), GetBloomBufferTexture(), true, true);
+   m_renderDevice->SetRenderTarget("Transmitted Light " + std::to_string(id), GetTransmissionTexture(), true, true);
    m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE); // disable all z-tests as zbuffer is in different resolution
    for (auto renderable : g_pplayer->m_ptable->GetParts())
       if (renderable->GetItemType() == eItemLight)
@@ -1505,9 +1534,9 @@ void Renderer::DrawBulbLightBuffer()
    { // Only apply blur if we have actually rendered some lights
       RenderPass* renderPass = m_renderDevice->GetCurrentPass();
       m_renderDevice->DrawGaussianBlur(
-         GetBloomBufferTexture(), 
-         GetBloomTmpBufferTexture(), 
-         GetBloomBufferTexture(), 19.f); // FIXME kernel size should depend on buffer resolution
+         GetTransmissionTexture(), 
+         GetTransmissionTexture(1), 
+         GetTransmissionTexture(2), 19.f); // FIXME kernel size should depend on buffer resolution
       RenderPass * const blurPass2 = m_renderDevice->GetCurrentPass();
       RenderPass * const blurPass1 = blurPass2->m_dependencies[0];
       constexpr float margin = 0.05f; // margin for the blur
@@ -1529,8 +1558,8 @@ void Renderer::DrawBulbLightBuffer()
    if (hasLight)
    {
       // Declare dependency on Bulb Light buffer (actually rendered to the bloom buffer texture)
-      m_renderDevice->AddRenderTargetDependency(GetBloomBufferTexture());
-      m_renderDevice->m_basicShader->SetTexture(SHADER_tex_base_transmission, GetBloomBufferTexture()->GetColorSampler());
+      m_renderDevice->AddRenderTargetDependency(GetTransmissionTexture(2));
+      m_renderDevice->m_basicShader->SetTexture(SHADER_tex_base_transmission, GetTransmissionTexture(2)->GetColorSampler());
    } 
    else
    {
@@ -1714,7 +1743,9 @@ void Renderer::RenderStaticPrepass()
    m_staticPrepassRT = GetBackBufferTexture()->Duplicate("StaticPreRender"s);
    assert(!m_staticPrepassRT->IsMSAA());
 
-   RenderTarget *accumulationSurface = IsUsingStaticPrepass() ? m_staticPrepassRT->Duplicate("Accumulation"s) : nullptr;
+   RenderTarget *accumulationSurface = !IsUsingStaticPrepass() ? nullptr
+      : VPin::Pixels32() ? new RenderTarget(m_renderDevice, m_staticPrepassRT->m_type, "Accumulation"s, m_staticPrepassRT->GetWidth(), m_staticPrepassRT->GetHeight(), colorFormat::RGBA16F, false, 1, "Fatal Error: unable to create accumulation buffer")
+      : m_staticPrepassRT->Duplicate("Accumulation"s);
 
    RenderTarget* renderRT = GetAOMode() == 1 ? GetBackBufferTexture() : m_staticPrepassRT;
 
@@ -1806,7 +1837,23 @@ void Renderer::RenderStaticPrepass()
    {
       // copy back weighted antialiased color result to the static render target, keeping depth untouched
       m_renderDevice->SetRenderTarget("PreRender Store"s, renderRT);
-      m_renderDevice->BlitRenderTarget(accumulationSurface, renderRT, true, false);
+      if (VPin::Pixels32())
+      {
+         // formats différents : copie par dessin (couleur seule, profondeur intacte)
+         m_renderDevice->AddRenderTargetDependency(accumulationSurface);
+         m_renderDevice->ResetRenderState();
+         m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+         m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+         m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+         m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+         m_renderDevice->m_FBShader->SetTechnique(SHADER_TECHNIQUE_fb_mirror);
+         m_renderDevice->m_FBShader->SetVector(SHADER_w_h_height, (float)(1.0 / (double)renderRT->GetWidth()), (float)(1.0 / (double)renderRT->GetHeight()), 1.0f, 0.0f);
+         m_renderDevice->m_FBShader->SetTexture(SHADER_tex_fb_unfiltered, accumulationSurface->GetColorSampler());
+         m_renderDevice->DrawFullscreenTexturedQuad(m_renderDevice->m_FBShader);
+         m_renderDevice->m_FBShader->SetTextureNull(SHADER_tex_fb_unfiltered);
+      }
+      else
+         m_renderDevice->BlitRenderTarget(accumulationSurface, renderRT, true, false);
       m_renderDevice->AddEndOfFrameCmd([accumulationSurface]() { delete accumulationSurface; });
    }
 
@@ -2077,7 +2124,7 @@ void Renderer::UpdateBloom(RenderTarget* renderedRT)
    m_renderDevice->DrawGaussianBlur(
       GetBloomBufferTexture(), 
       GetBloomTmpBufferTexture(),
-      GetBloomBufferTexture(), 39.f); // FIXME kernel size should depend on buffer resolution
+      GetTransmissionTexture(3), 39.f); // FIXME kernel size should depend on buffer resolution
 
    if (g_pplayer->GetProfilingMode() == PF_ENABLED)
       m_gpu_profiler.Timestamp(GTS_Bloom);
@@ -2263,7 +2310,7 @@ void Renderer::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapR
 {
    //const unsigned int jittertime = (unsigned int)((uint64_t)msec()*90/1000);
    //const float jitter = (float)((msec() & 2047) / 1000.0);
-   const float jitter = (float)(radical_inverse(g_pplayer->m_overall_frames % 2048) / 1000.0); // Deterministic jitter to ensure stable render for regression tests
+   const float jitter = m_epx ? 0.f : (float)(radical_inverse(g_pplayer->m_overall_frames % 2048) / 1000.0); // Deterministic jitter to ensure stable render for regression tests
    const bool useAO = GetAOMode() == 2;
 
    // switch to output buffer (main output frame buffer, or a temporary one for postprocessing)
@@ -2286,8 +2333,8 @@ void Renderer::SetupTonemapping(RenderTarget* renderedRT, RenderTarget* tonemapR
 
    if (m_table->m_bloom_strength > 0.0f && !m_bloomOff)
    {
-      m_renderDevice->AddRenderTargetDependency(GetBloomBufferTexture());
-      m_renderDevice->m_FBShader->SetTexture(SHADER_tex_bloom, GetBloomBufferTexture()->GetColorSampler());
+      m_renderDevice->AddRenderTargetDependency(GetTransmissionTexture(3));
+      m_renderDevice->m_FBShader->SetTexture(SHADER_tex_bloom, GetTransmissionTexture(3)->GetColorSampler());
    }
 
    if (useAO)
@@ -2874,7 +2921,11 @@ RenderTarget* Renderer::ApplyStereo(RenderTarget* renderedRT, RenderTarget* outp
 void Renderer::RenderFrame()
 {
    // Keep previous render as a reflection probe for ball reflection and for hires motion blur
-   SwapBackBufferRenderTargets();
+   // EPX : l'image reste dans la même cible d'une fois sur l'autre ; seules ses zones changées sont recopiées pour la bille
+   m_epx = Epx::Actif() && g_pplayer->m_vrDevice == nullptr && m_stereo3D == STEREO_OFF && !GetMSAABackBufferTexture()->IsMSAA() && g_pplayer->GetInfoMode() == IF_NONE
+      && !g_pplayer->m_liveUI->IsEditorViewMode();
+   if (!m_epx)
+      SwapBackBufferRenderTargets();
 
    // Setup initial MVP to setup shaders and rendering
    if (m_stereo3D != STEREO_VR)
@@ -2968,7 +3019,14 @@ void Renderer::RenderFrame()
    else
    {
       RenderStaticPrepass(); // Update statically prerendered parts if needed
+      if (m_epx)
+      {
+         m_renderDevice->SetRenderTarget("EPX image d'avant"s, GetPreviousBackBufferTexture(), false);
+         m_renderDevice->BlitRenderTarget(GetBackBufferTexture(), GetPreviousBackBufferTexture(), true, false);
+      }
       m_renderDevice->SetRenderTarget("Render Scene"s, GetMSAABackBufferTexture());
+      if (m_epx)
+         m_renderDevice->AddRenderTargetDependency(GetPreviousBackBufferTexture());
       m_renderDevice->AddRenderTargetDependency(m_staticPrepassRT);
       m_renderDevice->BlitRenderTarget(m_staticPrepassRT, GetMSAABackBufferTexture());
    }
@@ -3026,19 +3084,47 @@ void Renderer::RenderFrame()
 
    // Perform color grade LUT / dither / tonemapping, also applying bloom and AO
    RenderTarget* const tonemapRT
-      = ApplyTonemapping(renderedRT, (hasAntialiasPass || hasSharpenPass || hasStereoPass || hasUpscalerPass) ? GetPostProcessRenderTarget1() : m_renderDevice->GetOutputBackBuffer());
+      = ApplyTonemapping(renderedRT, (m_epx || hasAntialiasPass || hasSharpenPass || hasStereoPass || hasUpscalerPass) ? GetPostProcessRenderTarget1() : m_renderDevice->GetOutputBackBuffer());
 
    // Raytraced ball motion blur (BGFX only)
    renderedRT = ApplyBallMotionBlur(renderedRT, tonemapRT);
 
    // Perform post processed anti aliasing
-   renderedRT = ApplyPostProcessedAntialiasing(renderedRT, (hasSharpenPass || hasStereoPass || hasUpscalerPass) ? nullptr : m_renderDevice->GetOutputBackBuffer());
+   renderedRT = ApplyPostProcessedAntialiasing(renderedRT, (m_epx || hasSharpenPass || hasStereoPass || hasUpscalerPass) ? nullptr : m_renderDevice->GetOutputBackBuffer());
 
    // Performs sharpening
-   renderedRT = ApplySharpening(renderedRT, (hasStereoPass || hasUpscalerPass) ? nullptr : m_renderDevice->GetOutputBackBuffer());
+   renderedRT = ApplySharpening(renderedRT, (m_epx || hasStereoPass || hasUpscalerPass) ? nullptr : m_renderDevice->GetOutputBackBuffer());
 
    // Upscale: When using downscaled backbuffer (for performance reason), upscaling is done after postprocessing
-   renderedRT = ApplyUpscaling(renderedRT, hasStereoPass ? nullptr : m_renderDevice->GetOutputBackBuffer());
+   renderedRT = ApplyUpscaling(renderedRT, (m_epx || hasStereoPass) ? nullptr : m_renderDevice->GetOutputBackBuffer());
+
+   if (m_epx)
+   {
+      m_renderDevice->ResetRenderState();
+      m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+      m_renderDevice->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+      m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+      m_renderDevice->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+      m_renderDevice->SetRenderTarget("EPX vers l'ecran"s, m_renderDevice->GetOutputBackBuffer(), false);
+      m_renderDevice->AddRenderTargetDependency(renderedRT);
+      static const bool epxLisse = VPin::On("EPX_LISSE");
+      if (epxLisse && renderedRT->GetWidth() < m_renderDevice->GetOutputBackBuffer()->GetWidth())
+      { // definition reduite : agrandir proprement au lieu de doubler des pixels (fs_epx_agrandit.sc, a la place de fb_copy)
+         m_renderDevice->m_FBShader->SetTechnique(SHADER_TECHNIQUE_fb_copy);
+         m_renderDevice->m_FBShader->SetTexture(SHADER_tex_fb_filtered, renderedRT->GetColorSampler(), SF_BILINEAR, SA_CLAMP, SA_CLAMP);
+      }
+      else
+      {
+         m_renderDevice->m_FBShader->SetTechnique(SHADER_TECHNIQUE_fb_mirror);
+         m_renderDevice->m_FBShader->SetVector(SHADER_w_h_height, (float)(1.0 / renderedRT->GetWidth()), (float)(1.0 / renderedRT->GetHeight()), 1.0f, 0.0f);
+         m_renderDevice->m_FBShader->SetTexture(SHADER_tex_fb_unfiltered, renderedRT->GetColorSampler());
+      }
+      m_renderDevice->DrawFullscreenTexturedQuad(m_renderDevice->m_FBShader);
+      m_renderDevice->m_FBShader->SetTextureNull(SHADER_tex_fb_unfiltered);
+      m_renderDevice->EpxImage()->m_epxFinale = renderedRT;
+      m_renderDevice->EpxImage()->m_epxImage = true;
+      renderedRT = m_renderDevice->GetOutputBackBuffer();
+   }
 
    // If using OpenVR, render LiveUI before pushing eyes to headset
    // If using 3D TV stereo mode, render LiveUI before stereo as it must be duplicated per view to be correct
@@ -3388,6 +3474,13 @@ VPXRenderContext2D& Renderer::GetAncillaryRenderContext(VPXWindowId window, floa
 
 void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput& output, RenderTarget* embedRT, const vector<AncillaryRendererDef>& ancillaryWndRenderers)
 {
+   if (VPin::Alterne() && output.GetMode() == VPX::RenderOutput::OM_WINDOW && m_ancillaryWndRendered[window]
+      && ((g_pplayer->m_overall_frames + (window == VPXWindowId::VPXWINDOW_Backglass ? 0 : 1)) & 1) != 0)
+      return; // l'image déjà affichée reste à l'écran
+   // VPin : l'afficheur est dessiné dans le fronton, sa fenêtre ne sert plus
+   VPinCadre* const cadre = g_pplayer->m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW ? VPinCadre::Get() : nullptr;
+   if (cadre != nullptr && window == VPXWindowId::VPXWINDOW_ScoreView)
+      return;
    bool isOutputLinear;
    int m_outputX, m_outputY, m_outputW, m_outputH;
    RenderDevice* const rd = m_renderDevice;
@@ -3406,12 +3499,63 @@ void Renderer::RenderAncillaryWindow(VPXWindowId window, const VPX::RenderOutput
       rd->Clear(clearType::TARGET | clearType::ZBUFFER, 0x00000000);
 
    bool rendered = false;
-   VPXRenderContext2D& context = GetAncillaryRenderContext(window, static_cast<float>(m_outputW), static_cast<float>(m_outputH), true, isOutputLinear, 0.f);
-   for (auto& renderer : ancillaryWndRenderers)
+   if (cadre != nullptr && window == VPXWindowId::VPXWINDOW_Backglass)
    {
-      rendered = renderer.Render(&context, renderer.context);
-      if (rendered)
-         break;
+      const float kx = static_cast<float>(m_outputW) / cadre->m_ecran.w, ky = static_cast<float>(m_outputH) / cadre->m_ecran.h;
+      const auto afficheur = [&]()
+      {
+         VPXRenderContext2D& ctx = GetAncillaryRenderContext(VPXWindowId::VPXWINDOW_ScoreView, roundf(cadre->m_dmd.w * kx), roundf(cadre->m_dmd.h * ky), true, isOutputLinear, 0.f, cadre->Repere(cadre->m_dmd));
+         for (auto& renderer : g_pplayer->m_ancillaryWndRenderers[VPXWindowId::VPXWINDOW_ScoreView])
+            if (strcmp(renderer.id, "B2S") != 0 && renderer.Render(&ctx, renderer.context)) // l'image de grille du fronton n'est pas un afficheur
+               return true;
+         return false;
+      };
+      const auto illustration = [&](const float t)
+      {
+         const VPinCadre::Rect art = cadre->Art(t);
+         VPXRenderContext2D& ctx = GetAncillaryRenderContext(window, art.w * kx, art.h * ky, true, isOutputLinear, 0.f, cadre->Repere(art));
+         for (auto& renderer : ancillaryWndRenderers)
+            if (renderer.Render(&ctx, renderer.context))
+               return true;
+         if (cadre->m_fond == nullptr)
+            return false;
+         cadre->Fond(rd, art); // la table ne dessine pas son fronton
+         return true;
+      };
+      const VPinCadre::Rect ecran { 0.f, 0.f, cadre->m_ecran.w, cadre->m_ecran.h };
+      float t = cadre->Avance(m_ancillaryWndRendered[VPXWindowId::VPXWINDOW_ScoreView]);
+      bool vivant;
+      if (t >= 1.f)
+      {
+         rendered = illustration(1.f);
+         if (cadre->TrouDepasse())
+            cadre->Noir(rd, cadre->m_trou, 1.f);
+         vivant = afficheur();
+      }
+      else
+      {
+         // Fondu d'arrivée : l'afficheur tourne déjà, caché derrière l'illustration qui prend sa place
+         vivant = afficheur();
+         if (vivant)
+            cadre->Noir(rd, ecran, 1.f);
+         rendered = illustration(t);
+         if (t > 0.f)
+            cadre->Noir(rd, cadre->m_trou, t);
+      }
+      if (t > 0.f)
+         cadre->Cadre(rd, t);
+      m_ancillaryWndRendered[VPXWindowId::VPXWINDOW_ScoreView] = vivant;
+      rendered |= vivant || t > 0.f;
+   }
+   else
+   {
+      VPXRenderContext2D& context = GetAncillaryRenderContext(window, static_cast<float>(m_outputW), static_cast<float>(m_outputH), true, isOutputLinear, 0.f);
+      for (auto& renderer : ancillaryWndRenderers)
+      {
+         rendered = renderer.Render(&context, renderer.context);
+         if (rendered)
+            break;
+      }
    }
    m_ancillaryWndRendered[window] = rendered;
 

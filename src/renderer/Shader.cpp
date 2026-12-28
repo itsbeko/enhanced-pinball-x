@@ -1321,13 +1321,14 @@ void Shader::ApplyUniform(const ShaderUniforms uniformName)
 #if defined(ENABLE_BGFX)
 ///////////////////////////////////////////////////////////////////////////////
 // BGFX specific implementation
+#include "EpxMatiere.h"
 
 bgfx::ProgramHandle Shader::GetCore() const
 {
    assert(current_shader != nullptr);
-   return (m_renderDevice->GetActiveRenderState().GetRenderState(RenderState::CLIPPLANEENABLE) == RenderState::RS_TRUE) && bgfx::isValid(m_clipPlaneTechniques[m_state->m_technique])
+   return EpxMatiere::Choix((m_renderDevice->GetActiveRenderState().GetRenderState(RenderState::CLIPPLANEENABLE) == RenderState::RS_TRUE) && bgfx::isValid(m_clipPlaneTechniques[m_state->m_technique])
       ? m_clipPlaneTechniques[m_state->m_technique]
-      : m_techniques[m_state->m_technique];
+      : m_techniques[m_state->m_technique], m_state);
 }
 
 void Shader::loadProgram(const bgfx::EmbeddedShader* embeddedShaders, ShaderTechniques technique, const char* vsName, const char* fsName, const bool isClipVariant)
@@ -1352,6 +1353,7 @@ void Shader::loadProgram(const bgfx::EmbeddedShader* embeddedShaders, ShaderTech
       return;
    }
    (isClipVariant ? m_clipPlaneTechniques[technique] : m_techniques[technique]) = ph;
+   EpxMatiere::Note(ph, embeddedShaders, vsName, fsName);
 
    // BGFX is not reliable regarding the list of uniforms it produces, so we only use it in debug build to validate what we can:
    // - BGFX uses glsl optimizer to parse GLSL but it does not support recent GLSL language versions, in turn not gathering uniform informations for OpenGL

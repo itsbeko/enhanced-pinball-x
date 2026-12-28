@@ -279,8 +279,8 @@ void VPApp::InitInstance()
    // Define settings location and load them
    if (iniFileName.empty()) // nothing passed via command line
    {
-      std::filesystem::path defaultPath = m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Preferences) / "VPinballX.ini"sv;
-      std::filesystem::path appPath = m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv;
+      std::filesystem::path defaultPath = m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Preferences) / "EPX.epx"sv;
+      std::filesystem::path appPath = m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv;
       if (FileExists(defaultPath))
          iniFileName = defaultPath;
       else if (FileExists(appPath))

@@ -56,6 +56,10 @@ public:
    IDirect3DSurface9* GetCoreColorSurface() { return m_color_surface; }
 #endif
 
+   inline static unsigned int s_epxNumero = 0;
+   const unsigned int m_epxNumero = ++s_epxNumero; // EPX : jamais deux fois le même
+   bgfx::TextureHandle EpxTexture() const { return m_color_tex; }
+   bgfx::TextureHandle EpxProfondeur() const { return m_depth_tex; }
    const string m_name;
    const SurfaceType m_type;
    const int m_nLayers;

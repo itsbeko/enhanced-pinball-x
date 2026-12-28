@@ -573,11 +573,29 @@ public:
       m_iniFileName = FileExists(path) ? path : std::filesystem::path();
       m_settings.SetIniPath(GetSettingsFileName());
       m_settings.Load(false);
+      EpxReglagesTable();
    }
 
    // Get the ini file name to use for this table (either overridden or derived from table or folder name)
+   // EPX : les reglages d'une table vont dans son .epx ; un .ini de VPX est lu, jamais modifie
+   void EpxReglagesTable()
+   {
+      if (m_settings.GetIniPath().extension() == ".ini" && m_settings.GetIniPath() != m_iniFileName)
+      {
+         std::filesystem::path p = m_filename;
+         p.replace_extension(".epx");
+         m_settings.SetIniPath(p);
+      }
+   }
    std::filesystem::path GetSettingsFileName() const
    {
+      if ((m_iniFileName.empty() || !FileExists(m_iniFileName)) && FileExists(m_filename))
+      {
+         std::filesystem::path p = m_filename;
+         p.replace_extension(".epx");
+         if (FileExists(p))
+            return p;
+      }
       // Overriden externally (on command line)
       if (!m_iniFileName.empty() && FileExists(m_iniFileName))
          return m_iniFileName;

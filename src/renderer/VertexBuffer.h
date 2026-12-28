@@ -1,7 +1,9 @@
 // license:GPLv3+
 
 #pragma once
+#include "EpxRect.h"
 
+#include <atomic>
 #include "typedefs3D.h"
 #include "IndexBuffer.h"
 
@@ -24,6 +26,11 @@ public:
    void Unlock();
    void Upload();
 
+   std::atomic<unsigned int> m_vpinVersion { 0 }; // VPin : augmente quand la forme change
+   float m_epxMin[3], m_epxMax[3]; // EPX : bornes des sommets
+   bool m_epxBornes = false, m_epxFou = false; // m_epxFou : des sommets inutilises n'ont jamais ete remplis
+   const uint64_t m_epxNumero = EpxNumero();
+   vector<float> m_epxPos; // positions, pour le vrai contour de la piece
    RenderDevice* const m_rd;
    const bool m_isStatic; // True if this array is static and can not be modified after first upload
    const VertexFormat m_vertexFormat; // Vertex format (position of each attributes inside data stream)

@@ -1,6 +1,7 @@
 // license:GPLv3+
 
 #pragma once
+#include "EpxRect.h"
 
 #include "RenderDevice.h"
 #include "VertexBuffer.h"
@@ -45,6 +46,13 @@ public:
    RenderPass* m_dependency;
 
 private:
+   friend class VPinCouche;
+   friend class Epx;
+   struct Place { int8_t x0 = 0, y0 = 0, x1 = 63, y1 = 63; } m_epxPlace; // EPX : place à l'écran, en cases
+   const vector<EpxRect>* m_epxRects = nullptr; // EPX : ses propres rectangles
+   const vector<EpxRect>* m_epxRectsPhoto = nullptr;
+   RenderTarget* m_epxPhoto = nullptr;
+   bool m_epxNul = false; // EPX : n'ajoute rien a l'image
    enum Command
    {
       RC_CLEAR,

@@ -1,0 +1,104 @@
+name: Bug report
+description: A table looks wrong, runs badly or does not start
+labels: [bug]
+body:
+  - type: input
+    id: table
+    attributes:
+      label: Table
+      description: "Name, version and author. Do not attach ROMs or tables."
+      placeholder: "Medieval Madness (Williams 1997), version 1.0, author"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: EPX version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Windows 11 / Debian 13"
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics chip and driver
+      placeholder: "Intel UHD 630, driver 31.0.101.2115"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Picture mode
+      options:
+        - "Exact"
+        - "Performance"
+        - "I do not know"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: "Add a screenshot if the picture is wrong."
+    validations:
+      required: true
+  - type: dropdown
+    id: vpx
+    attributes:
+      label: Same problem in Visual Pinball X
+      options:
+        - "No"
+        - "Yes"
+        - "Not tested"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: last-game.log
+      description: "Drop the file here. Windows: %APPDATA%\\EPX, Linux: ~/.local/share/EPX"
+    validations:
+      required: false
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI used
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+  - type: input
+    id: ai_for
+    attributes:
+      label: AI used for what
+      description: "Only if you answered yes."
+    validations:
+      required: false
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send
+      options:
+        - label: "I searched the existing issues."
+          required: true
+        - label: "I did not attach or link any ROM."
+          required: true

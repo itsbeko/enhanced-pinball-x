@@ -4,6 +4,7 @@
 #include "LayeredINIPropertyStore.h"
 
 #include "utils/fileio.h"
+#include "EpxReglages.h"
 
 namespace VPX::Properties
 {
@@ -37,6 +38,7 @@ bool LayeredINIPropertyStore::Load()
    mINI::INIFile file(m_path);
    if (file.read(m_ini))
    {
+      EpxReglages::Ouvre(m_ini);
       for (PropertyRegistry::PropId id : m_registry.get().GetPropertyIds())
          LoadFromINI(id);
       return true;
@@ -212,7 +214,8 @@ void LayeredINIPropertyStore::Save()
    if (size > 0)
    {
       mINI::INIFile file(m_path);
-      if (!file.write(m_ini, true))
+      mINI::INIStructure epx = EpxReglages::Range(m_ini);
+      if (!file.write(epx, true))
       {
          PLOGE << "Failed to save settings file to '" << m_path << '\'';
       }
@@ -227,6 +230,8 @@ void LayeredINIPropertyStore::Save()
 
 void LayeredINIPropertyStore::GenerateTemplate(const std::filesystem::path& path) const
 {
+   EpxReglages::Modele(path);
+   return;
    std::ofstream file(path);
    if (!file.is_open())
       return;

@@ -2,6 +2,8 @@
 
 #include "core/stdafx.h"
 #include "RenderProbe.h"
+#include "VPin.h"
+#include "core/player.h"
 
 #include "math/bluenoise.h"
 #include "parts/Collection.h"
@@ -118,6 +120,12 @@ RenderTarget* RenderProbe::Render(const unsigned int renderMask)
    }
    case SCREEN_SPACE_TRANSPARENCY:
    {
+   static const bool vpinSans = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "refraction");
+   if (vpinSans)
+      return nullptr;
+   static const bool vpinAlterne = getenv("VPIN_REFR_ALTERNE") != nullptr;
+   if (vpinAlterne && m_dirty && m_dynamicRT != nullptr && (++m_vpinTour & 1))
+      m_dirty = false;
       if (m_dirty)
       {
          m_dirty = false;
@@ -285,14 +293,16 @@ void RenderProbe::PreRenderStaticReflectionProbe()
    {
       int w, h;
       m_renderer->GetRenderSizeAA(w, h);
-      const int downscale = GetRoughnessDownscale(m_roughness);
+      const int downscale = max(GetRoughnessDownscale(m_roughness), VPin::ReflDiv());
       w /= downscale;
       h /= downscale;
       m_prerenderRT = new RenderTarget(m_renderer->m_renderDevice, m_renderer->IsStereo() ? SurfaceType::RT_STEREO : SurfaceType::RT_DEFAULT, m_name + ".Stat", w, h,
          m_renderer->GetRenderFormat(), true, 1, "Failed to create plane reflection static render target", nullptr);
    }
 
-   RenderTarget* accumulationSurface = m_prerenderRT->Duplicate("Accumulation"s);
+   RenderTarget* accumulationSurface = VPin::Pixels32()
+      ? new RenderTarget(m_renderer->m_renderDevice, m_renderer->IsStereo() ? SurfaceType::RT_STEREO : SurfaceType::RT_DEFAULT, "Accumulation"s, m_prerenderRT->GetWidth(), m_prerenderRT->GetHeight(), colorFormat::RGBA16F, false, 1, "Failed to create reflection accumulation target", nullptr)
+      : m_prerenderRT->Duplicate("Accumulation"s);
 
    //#define STATIC_PRERENDER_ITERATIONS_KOROBOV 7.0 // for the (commented out) lattice-based QMC oversampling, 'magic factor', depending on the the number of iterations!
    // loop for X times and accumulate/average these renderings
@@ -349,7 +359,23 @@ void RenderProbe::PreRenderStaticReflectionProbe()
 
    // copy back weighted antialiased color result to the static render target, keeping depth untouched
    m_renderer->m_renderDevice->SetRenderTarget("PreRender Store Reflection"s, m_prerenderRT);
-   m_renderer->m_renderDevice->BlitRenderTarget(accumulationSurface, m_prerenderRT, true, false);
+   if (VPin::Pixels32())
+   {
+      RenderDevice* const rd = m_renderer->m_renderDevice;
+      rd->AddRenderTargetDependency(accumulationSurface);
+      rd->ResetRenderState();
+      rd->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_FALSE);
+      rd->SetRenderState(RenderState::ZENABLE, RenderState::RS_FALSE);
+      rd->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
+      rd->SetRenderState(RenderState::CULLMODE, RenderState::CULL_NONE);
+      rd->m_FBShader->SetTechnique(SHADER_TECHNIQUE_fb_mirror);
+      rd->m_FBShader->SetVector(SHADER_w_h_height, (float)(1.0 / (double)m_prerenderRT->GetWidth()), (float)(1.0 / (double)m_prerenderRT->GetHeight()), 1.0f, 0.0f);
+      rd->m_FBShader->SetTexture(SHADER_tex_fb_unfiltered, accumulationSurface->GetColorSampler());
+      rd->DrawFullscreenTexturedQuad(rd->m_FBShader);
+      rd->m_FBShader->SetTextureNull(SHADER_tex_fb_unfiltered);
+   }
+   else
+      m_renderer->m_renderDevice->BlitRenderTarget(accumulationSurface, m_prerenderRT, true, false);
    m_renderer->m_renderDevice->AddEndOfFrameCmd([accumulationSurface]() { delete accumulationSurface; });
    if (previousRT)
    {
@@ -373,13 +399,16 @@ void RenderProbe::RenderReflectionProbe(const unsigned int renderMask)
    || (isDynamicOnly && (mode == REFL_STATIC)))
       return;
 
+   if (VPin::ReflAlterne() && isDynamicOnly && m_dynamicRT != nullptr && (g_pplayer->m_overall_frames & 1) != 0)
+      return; // le reflet de l'image précédente sert encore
+
    m_rendering = true;
    RenderPass* const previousRT = m_renderer->m_renderDevice->GetCurrentPass();
    if (m_dynamicRT == nullptr)
    {
       int w, h;
       m_renderer->GetRenderSizeAA(w, h);
-      const int downscale = GetRoughnessDownscale(m_roughness);
+      const int downscale = max(GetRoughnessDownscale(m_roughness), VPin::ReflDiv());
       w /= downscale;
       h /= downscale;
       m_dynamicRT = new RenderTarget(m_renderer->m_renderDevice, m_renderer->IsStereo() ? SurfaceType::RT_STEREO : SurfaceType::RT_DEFAULT, m_name + ".Dyn", w, h,

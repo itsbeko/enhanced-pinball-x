@@ -100,6 +100,7 @@ Sampler::Sampler(RenderDevice* rd, string name, SurfaceType type, bgfx::TextureH
    , m_bgfx_format(bgfxFormat)
 {
    assert(bgfx::isValid(bgfxTexture));
+   m_vpinEcran = true;
    bgfx::setName(bgfxTexture, m_name.c_str());
 }
 
@@ -277,6 +278,7 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
          if (!m_isTextureUpdateLinear)
             bgfx::destroy(csTexture);
          m_pendingMipMapGen = false;
+         m_vpinVersion++; // EPX : son aspect vient de changer
          assert(m_rd->m_activeViewId >= 1);
       }
    }
@@ -307,7 +309,10 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
          if (m_rd->m_activeViewId < 2
             || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxFrameBuffers) - 16 // We approximate the number of framebuffer used by the view index
             || m_rd->m_activeViewId >= static_cast<int>(bgfx::getCaps()->limits.maxViews) - 32)
+         {
+            m_vpinVersion++; // EPX : ses versions reduites viendront plus tard
             return m_nomipsTexture;
+         }
 
          // Create a frame buffer and blit texture to it
          assert(bgfx::getCaps()->formats[m_bgfx_format] & BGFX_CAPS_FORMAT_TEXTURE_MIP_AUTOGEN);
@@ -336,6 +341,7 @@ bgfx::TextureHandle Sampler::GetCoreTexture(bool genMipmaps)
          bgfx::destroy(m_nomipsTexture);
          m_nomipsTexture = BGFX_INVALID_HANDLE;
          m_pendingMipMapGen = false;
+         m_vpinVersion++; // EPX : son aspect vient de changer
       }
    }
    // No mipmap generation support
@@ -391,6 +397,17 @@ void Sampler::Unbind()
 
 void Sampler::UpdateTexture(std::shared_ptr<const BaseTexture> surf, const bool force_linear_rgb)
 {
+   { // EPX : quels points de cette image ont change depuis le dernier envoi
+      const std::lock_guard<std::mutex> g(m_epxVerrou);
+      m_epxContenus.push_back({ m_vpinVersion.load() + 1, surf->m_epxPoints });
+      if (m_epxContenus.size() > 16)
+         m_epxContenus.pop_front();
+      std::fill(surf->m_epxPoints.begin(), surf->m_epxPoints.end(), (uint8_t)0);
+      if (surf->m_epxPoints.empty() && surf->width() * surf->height() <= 65536)
+         surf->m_epxPoints.resize((size_t)surf->width() * surf->height()); // compte a partir de maintenant
+   }
+   m_vpinVersion++;
+   m_vpinOpaque = m_vpinVersion == 1 && surf->IsOpaque(); // une image qui change (afficheur, video) n'est jamais supposee opaque
    m_rd->m_curTextureUpdates++;
 
 #if defined(ENABLE_BGFX)

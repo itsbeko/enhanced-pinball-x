@@ -26,6 +26,7 @@ public:
 class BaseTexture final : public ITexManCacheable
 {
 public:
+   mutable vector<uint8_t> m_epxPoints; // EPX : points changes depuis le dernier envoi a la puce
    enum Format
    { // RGB/RGBA formats must be ordered R, G, B (and optionally A)
       BW,        // Linear BW image, 1 byte per texel

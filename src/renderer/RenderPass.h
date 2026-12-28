@@ -34,6 +34,7 @@ public:
    vector<RenderCommand*> m_commands;
    vector<RenderPass*> m_dependencies; // List of render passes that must have been performed before executing this pass (i.e. this passes uses the render target of its dependencies)
 
+   bool m_epxSuite = false; // EPX : fin d'une passe coupée en deux
    int m_sortKey = 0; // Flag used during sorting and pass splitting
    vector<RenderTarget*> m_referencedRT; // When frame sort passes, it uses this list to avoid render targets overwrite between render passes
 };

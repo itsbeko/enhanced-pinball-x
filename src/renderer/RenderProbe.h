@@ -69,6 +69,7 @@ public:
 
 private:
    int GetRoughnessDownscale(const int roughness) const;
+   unsigned int m_vpinTour = 0;
    void ApplyRoughness(RenderTarget* probe, const int roughness);
 
    void RenderScreenSpaceTransparency();

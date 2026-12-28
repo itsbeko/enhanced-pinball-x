@@ -250,6 +250,35 @@ void VertexBuffer::LockUntyped(void*& data, const unsigned int offset, const uns
 
 void VertexBuffer::Unlock()
 {
+   m_vpinVersion++;
+   if (const auto& v = m_sharedBuffer->m_lock; v.data != nullptr && v.size >= m_sizePerVertex)
+   {
+      if (v.size == m_size || !m_epxBornes) // tout le maillage est remplacé
+      {
+         m_epxFou = false;
+         for (int k = 0; k < 3; k++) { m_epxMin[k] = FLT_MAX; m_epxMax[k] = -FLT_MAX; }
+      }
+      for (unsigned int i = 0; i + m_sizePerVertex <= v.size; i += m_sizePerVertex)
+      {
+         float p[3];
+         memcpy(p, v.data + i, sizeof(p));
+         if (!EpxSain(p))
+         {
+            m_epxFou = true; // memoire jamais remplie : sommet inutilise, en principe
+            continue;
+         }
+         for (int k = 0; k < 3; k++) { m_epxMin[k] = min(m_epxMin[k], p[k]); m_epxMax[k] = max(m_epxMax[k], p[k]); }
+      }
+      m_epxBornes = m_epxMin[0] <= m_epxMax[0];
+      if (v.size == m_size && m_count < 400000 && (m_isStatic || m_epxPos.empty()))
+      {
+         m_epxPos.resize((size_t)m_count * 3);
+         for (unsigned int i = 0; i < m_count; i++)
+            memcpy(&m_epxPos[(size_t)i * 3], v.data + (size_t)i * m_sizePerVertex, 12);
+      }
+      else
+         m_epxPos.clear(); // forme qui bouge : on garde le rectangle
+   }
    m_sharedBuffer->Unlock();
 }
 

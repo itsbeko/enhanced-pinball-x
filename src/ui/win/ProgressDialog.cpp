@@ -4,6 +4,7 @@
 #include "ProgressDialog.h"
 
 #include "ui/win/resource.h"
+#include "renderer/EpxAccueil.h"
 
 
 #ifndef __STANDALONE__
@@ -38,6 +39,7 @@ BOOL ProgressDialog::OnCommand(WPARAM wparam, LPARAM lparam)
 
 void ProgressDialog::SetProgress(const string &text, const float value)
 {
+   EpxAccueil::Ici().Montre(text, value >= 0.f ? value * 0.8f : value);
 #ifndef __STANDALONE__
    if (IsWindow())
    {

@@ -19,11 +19,14 @@
 #include "plugins/MsgPlugin.h"
 #include "plugins/VPXPlugin.h"
 #include "renderer/Renderer.h"
+#include "renderer/VPinCadre.h"
 #include "renderer/Shader.h"
 #include "renderer/trace.h"
 #include "renderer/typedefs3D.h"
 #include "renderer/VRDevice.h"
 #include "ui/live/LiveUI.h"
+#include "renderer/EpxAccueil.h"
+#include "renderer/EpxPrepa.h"
 #include "ui/live/ingameui/HomePage.h"
 #include "ThreadPool.h"
 #include "tinyxml2/tinyxml2.h"
@@ -315,7 +318,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       }
       else
       {
-         m_playfieldWnd = new VPX::Window("Visual Pinball Player"s, settings, VPXWindowId::VPXWINDOW_Playfield);
+         m_playfieldWnd = new VPX::Window("Enhanced Pinball X"s, settings, VPXWindowId::VPXWINDOW_Playfield);
 
          const float pfRefreshRate = m_playfieldWnd->GetRefreshRate();
          m_maxFramerate = m_ptable->m_settings.GetPlayer_MaxFramerate();
@@ -369,6 +372,14 @@ Player::Player(PinTable *const table, const PlayMode playMode)
    if (ViewSetup &viewSetup = m_ptable->GetViewSetup(); viewSetup.mMode == VLM_WINDOW)
       viewSetup.SetWindowModeFromSettings(m_ptable);
 
+   if (stereo3D != STEREO_VR && !IsEditorMode() && m_ptable->m_settings.GetPlayer_EpxSplash())
+      EpxAccueil::Ici().Ouvre(m_playfieldWnd->GetCore(), m_ptable->GetViewMode() != BG_FULLSCREEN || m_playfieldWnd->GetPixelWidth() < m_playfieldWnd->GetPixelHeight() ? 0.f : m_ptable->GetViewSetup().GetRotation(m_playfieldWnd->GetPixelWidth(), m_playfieldWnd->GetPixelHeight()),
+         m_ptable->m_tableName.empty() ? m_ptable->m_filename.stem().string() : m_ptable->m_tableName, g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets));
+   EpxPrepa::s_livre = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Assets, "epx");
+   EpxPrepa::s_perso = g_app->m_fileLocator.GetAppPath(FileLocator::AppSubFolder::Preferences);
+   if (EpxPrepa::Actif())
+      epx_dessins(&EpxPrepa::Ouvre);
+
    try
    {
       m_renderer = std::make_unique<Renderer>(m_ptable, m_playfieldWnd, m_videoSyncMode, stereo3D);
@@ -382,6 +393,8 @@ Player::Player(PinTable *const table, const PlayMode playMode)
    m_backglassOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_Backglass)));
    m_scoreViewOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_ScoreView)));
    m_topperOutput.SetMode(m_ptable->m_settings, static_cast<RenderOutput::OutputMode>(m_ptable->m_settings.GetWindow_Mode(VPXWindowId::VPXWINDOW_Topper)));
+   if (m_backglassOutput.GetMode() == VPX::RenderOutput::OM_WINDOW && VPinCadre::Get() != nullptr)
+      m_scoreViewOutput.SetMode(m_ptable->m_settings, VPX::RenderOutput::OM_DISABLED); // VPin : afficheur intégré au fronton
    #if defined(ENABLE_BGFX)
    if (m_vrDevice == nullptr) // Ancillary windows are not yet supported while in VR mode
    {
@@ -549,6 +562,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       while (m_renderer->m_renderDevice->m_framePending || !m_renderer->m_renderDevice->m_frameMutex.try_lock())
       {
          ProcessOSMessages();
+         EpxAccueil::Ici().Dessine(false);
          Sleep(0);
       }
    };
@@ -687,6 +701,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       while (pool.has_work_in_flight())
       {
          ProcessOSMessages();
+         EpxAccueil::Ici().Dessine(false);
          Sleep(0);
       }
       pool.wait_until_empty();
@@ -814,8 +829,11 @@ Player::Player(PinTable *const table, const PlayMode playMode)
 #endif
 
    // Show the window (before rendering static part to avoid delaying too long)
-   m_playfieldWnd->Show();
-   m_playfieldWnd->RaiseAndFocus();
+   if (!EpxAccueil::Ici().Ouvert())
+   {
+      m_playfieldWnd->Show();
+      m_playfieldWnd->RaiseAndFocus();
+   }
 
    // Pre-render all non-changing elements such as static walls, rails, backdrops, etc. and also static playfield reflections
    // This is done after starting the script and firing the Init event to allow script to adjust static parts on startup
@@ -825,6 +843,35 @@ Player::Player(PinTable *const table, const PlayMode playMode)
       SubmitFrame();
       FinishFrame();
       LockFrameMutex();
+   }
+
+   // EPX : tout ce que la carte graphique doit compiler l'est maintenant, sous l'ecran de demarrage
+   if (EpxPrepa::Actif() && !IsEditorMode() && stereo3D != STEREO_VR)
+   {
+      const uint64_t debut = usec();
+      const auto image = [&] { PrepareFrame(); SubmitFrame(); FinishFrame(); LockFrameMutex(); };
+      for (int i = 0; i < 3; i++) // les surfaces de travail naissent aux premieres images
+         image();
+      EpxPrepa::s_phase = 1;
+      uint32_t faits = 0, avant = 0, calmes = 0;
+      for (int i = 0; i < 2000 && calmes < 4 && usec() - debut < 60000000; i++)
+      {
+         image();
+         const uint32_t reste = epx_reste(&faits) & 0xFFFF;
+         calmes = faits != avant || EpxPrepa::s_phase == 1 ? 0 : calmes + 1;
+         avant = faits;
+         EpxAccueil::Ici().Montre("Preparing graphics..."s, 80.f + 20.f * (float)faits / (float)std::max(1u, faits + reste));
+      }
+      EpxPrepa::s_phase = 3;
+      image();
+      image();
+      PLOGI << "EPX : " << faits << " dessins prepares en " << (usec() - debut) / 1000 << " ms, " << (epx_reste(&faits) & 0xFFFF) << " inutiles ici";
+   }
+   if (EpxAccueil::Ici().Ouvert())
+   {
+      m_playfieldWnd->Show();
+      m_playfieldWnd->RaiseAndFocus();
+      EpxAccueil::Ici().Ferme();
    }
 
    m_physics->StartPhysics();

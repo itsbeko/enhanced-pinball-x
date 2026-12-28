@@ -43,7 +43,7 @@ void FileLocator::SetupPrefPath()
    // Pref path is hidden on iOS, so we use Documents to be able to access/drag'n drop through Finder via UIFileSharingEnabled info.plist key
    basePrefPath = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
 #else
-   char* szPrefPath = SDL_GetPrefPath(nullptr, "VPinballX");
+   char* szPrefPath = SDL_GetPrefPath(nullptr, "EPX");
    basePrefPath = szPrefPath;
    SDL_free(szPrefPath);
 #endif
@@ -64,10 +64,10 @@ void FileLocator::SetupPrefPath()
 
    // The user may have enabled the legacy file layout mode (ini along exe) and deleted the preference folder after upgrading to this version
    // In this situation, we do not want to do anything else than recreating the pref folder (which we just did)
-   if (FileExists(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv))
+   if (FileExists(GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv))
    {
       mINI::INIStructure m_ini;
-      if (mINI::INIFile(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv).read(m_ini) && m_ini.has("Version"s) && m_ini["Version"s].has("VPinball"s))
+      if (mINI::INIFile(GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv).read(m_ini) && m_ini.has("Version"s) && m_ini["Version"s].has("VPinball"s))
       {
          const string existingVersionString = m_ini["Version"s]["VPinball"s];
          std::istringstream iss(existingVersionString);
@@ -118,15 +118,15 @@ void FileLocator::SetupPrefPath()
    }
 
    // If we did not find a setting file to migrate but we have an old setting file along the exe, use it for the migration
-   if (!FileExists(m_prefPath / "VPinballX.ini"sv) && FileExists(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv))
+   if (!FileExists(m_prefPath / "EPX.epx"sv) && FileExists(GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv))
    {
-      PLOGI << "Initializing preferences from old settings file: " << (GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv);
-      std::filesystem::copy_file(GetAppPath(FileLocator::AppSubFolder::Root) / "VPinballX.ini"sv, m_prefPath / "VPinballX.ini"sv);
+      PLOGI << "Initializing preferences from old settings file: " << (GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv);
+      std::filesystem::copy_file(GetAppPath(FileLocator::AppSubFolder::Root) / "EPX.epx"sv, m_prefPath / "EPX.epx"sv);
    }
 
    // If we did not find any settings file, migrate settings from Windows registry (used before 10.8)
 #ifdef _WIN32
-   if (!FileExists(m_prefPath / "VPinballX.ini"sv))
+   if (!FileExists(m_prefPath / "EPX.epx"sv))
    {
       PLOGI << "Initializing preferences from Window registry";
       mINI::INIStructure ini;
@@ -172,7 +172,7 @@ void FileLocator::SetupPrefPath()
          }
          RegCloseKey(hk);
       }
-      mINI::INIFile file(m_prefPath / "VPinballX.ini"sv);
+      mINI::INIFile file(m_prefPath / "EPX.epx"sv);
       if (!file.write(ini, true))
       {
          PLOGE << "Failed to save imported settings.";
@@ -194,8 +194,8 @@ void FileLocator::SetPrefPath(const std::filesystem::path& path)
 
 void FileLocator::UpdateFileLayoutMode()
 {
-   std::filesystem::path defaultPath = m_prefPath / "VPinballX.ini"sv;
-   std::filesystem::path appPath = m_appPath / "VPinballX.ini"sv;
+   std::filesystem::path defaultPath = m_prefPath / "EPX.epx"sv;
+   std::filesystem::path appPath = m_appPath / "EPX.epx"sv;
    if (FileExists(defaultPath))
       m_fileLayoutMode = FileLayoutMode::AppPrefData;
    else if (FileExists(appPath))

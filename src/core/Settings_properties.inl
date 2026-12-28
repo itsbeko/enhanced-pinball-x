@@ -139,7 +139,7 @@ PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used f
    "Nvn"s, "OpenGLES"s, "OpenGL"s, "Vulkan"s, "Default"s);*/
 PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used for rendering"s, "Metal"s);
 #else
-PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used for rendering"s, "Default"s);
+PropString(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used for rendering"s, "Vulkan"s);
 /* PropEnum(Player, GfxBackend, "Graphics Backend"s, "Graphics API/backend used for rendering"s, int, bgfx::RendererType::Count, "Noop"s, "Agc"s, "Direct3D11"s, "Direct3D12"s, "Gnm"s,
    "Metal"s,
    "Nvn"s, "OpenGLES"s, "OpenGL"s, "Vulkan"s, "Default"s); */
@@ -156,7 +156,9 @@ PropBool(Player, CompressTextures, "Compress Textures"s, "Automatically compress
 PropBool(Player, UseNVidiaAPI, "Alternative Depth Buffer"s, "Use NVidia API to manage Depth Buffer on a DirectX 9 build. May solve some rendering issues"s, false);
 PropBool(Player, SoftwareVertexProcessing, "Software Vertex Processing"s, "Activate this on a DirectX 9 build, if you have issues using an old Intel graphics chip"s, false);
 PropBool(Player, DisableAO, "Disable Ambient Occlusion"s, ""s, false);
-PropBool(Player, DynamicAO, "Dynamic Ambient Occlusion"s, ""s, true);
+PropBool(Player, DynamicAO, "Dynamic Ambient Occlusion"s, ""s, false);
+PropBool(Player, EpxPerformance, "Performance Mode"s, "For small graphics chips: shorter lamp fades, simple clear plastics, lighter colors. Restart the table to apply"s, false);
+PropBool(Player, EpxSplash, "Loading Screen"s, "Show the EPX loading screen while the table loads"s, true);
 PropEnum(Player, PFReflection, "Reflection Quality"s,
    "Limit the quality of reflections for better performance.\n'Dynamic' is recommended and will give the best results, but may harm performance.\n'Static Only' has no performance cost (except for VR rendering).\nOther options feature different trade-offs between quality and performance."s,
    int, 5, "Disable Reflections"s, "Balls Only"s, "Static Only"s, "Static & Balls"s, "Static & Unsynced Dynamic"s, "Dynamic"s);
@@ -1351,16 +1353,16 @@ PropBool(DefaultPropsTrigger, TimerEnabled, "Timer Enabled"s, ""s, false);
 PropInt(DefaultPropsTrigger, TimerInterval, "Timer Interval"s, ""s, -2, 10000, 100);
 
 // Default core plugins enable state
-PropBoolDyn(PluginAltSound, Enable, "Enable"s, "Enable legacy AltSound plugin"s, g_isStandalone);
-PropBoolDyn(PluginB2SLegacy, Enable, "Enable"s, "Enable legacy B2S plugin"s, g_isStandalone);
+PropBoolDyn(PluginAltSound, Enable, "Enable"s, "Enable legacy AltSound plugin"s, true);
+PropBoolDyn(PluginB2SLegacy, Enable, "Enable"s, "Enable legacy B2S plugin"s, true);
 PropBoolDyn(PluginDMDUtil, Enable, "Enable"s, "Enable DMDUtil plugin"s, false);
-PropBoolDyn(PluginFlexDMD, Enable, "Enable"s, "Enable FlexDMD plugin"s, g_isStandalone);
-PropBoolDyn(PluginPinMAME, Enable, "Enable"s, "Enable PinMAME plugin"s, g_isStandalone);
-PropBoolDyn(PluginPUP, Enable, "Enable"s, "Enable PinUp player plugin"s, g_isStandalone);
-PropBoolDyn(PluginScoreView, Enable, "Enable"s, "Enable ScoreView player plugin"s, g_isStandalone);
-PropBoolDyn(PluginSerum, Enable, "Enable"s, "Enable Serum plugin"s, g_isStandalone);
-PropBoolDyn(PluginWMP, Enable, "Enable"s, "Enable WMP plugin"s, g_isStandalone);
-PropBoolDyn(PluginVNI, Enable, "Enable"s, "Enable VNI plugin"s, g_isStandalone);
+PropBoolDyn(PluginFlexDMD, Enable, "Enable"s, "Enable FlexDMD plugin"s, true);
+PropBoolDyn(PluginPinMAME, Enable, "Enable"s, "Enable PinMAME plugin"s, true);
+PropBoolDyn(PluginPUP, Enable, "Enable"s, "Enable PinUp player plugin"s, true);
+PropBoolDyn(PluginScoreView, Enable, "Enable"s, "Enable ScoreView player plugin"s, true);
+PropBoolDyn(PluginSerum, Enable, "Enable"s, "Enable Serum plugin"s, true);
+PropBoolDyn(PluginWMP, Enable, "Enable"s, "Enable WMP plugin"s, true);
+PropBoolDyn(PluginVNI, Enable, "Enable"s, "Enable VNI plugin"s, true);
 
 // Standalone
 PropEnumWithMin(Standalone, RenderingModeOverride, "Override rendering mode"s, ""s, int, -1, -1, "Default"s, "2D"s, "Stereo 3D"s, "VR"s);

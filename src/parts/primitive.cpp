@@ -1,5 +1,7 @@
 // license:GPLv3+
 
+#include <map>
+#include <sstream>
 #include "core/stdafx.h" 
 #include "primitive.h"
 
@@ -9,6 +11,7 @@
 #include "renderer/Renderer.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Shader.h"
+#include "renderer/VPin.h"
 #include "renderer/trace.h"
 #include "ui/win/sur.h"
 #include "ui/win/WinEditor.h"
@@ -1031,6 +1034,24 @@ void Primitive::RenderRelease()
 
 void Primitive::Render(const unsigned int renderMask)
 {
+   static const char* const vpinNoms = getenv("VPIN_SANS_NOM");
+   if (vpinNoms)
+   {
+      static std::map<const Primitive*, bool> coupe;
+      auto it = coupe.find(this);
+      if (it == coupe.end())
+      {
+         bool c = false; const string nom = GetName(); std::stringstream ss(vpinNoms); string m;
+         while (std::getline(ss, m, ','))
+            c |= (!m.empty() && m.back() == '*') ? nom.compare(0, m.size() - 1, m, 0, m.size() - 1) == 0 : nom == m;
+         it = coupe.emplace(this, c).first;
+      }
+      if (it->second)
+         return;
+   }
+   static const bool vpinSans = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "prim");
+   if (vpinSans)
+      return;
    assert(m_renderer != nullptr);
    assert(!m_desktopBackdrop);
 
@@ -1085,7 +1106,7 @@ void Primitive::Render(const unsigned int renderMask)
    }
 
    // don't render additive primitive if there is nothing to add
-   if (!isUIPass && m_d.m_addBlend && (m_d.m_color == 0 || alpha == 0.f))
+   if (!isUIPass && m_d.m_addBlend && (m_d.m_color == 0 || alpha <= (VPin::Couche() ? 0.03f : 0.f)))
       return;
 
    if (m_groupdRendering)
@@ -1120,10 +1141,12 @@ void Primitive::Render(const unsigned int renderMask)
    m_renderer->m_renderDevice->ResetRenderState();
 
    // Request probes before setting up state since this can trigger a renderprobe update which modifies the render state
-   RenderProbe *const refraction_probe = m_ptable->GetRenderProbe(m_d.m_szRefractionProbe);
-   RenderTarget *const refractions = refraction_probe ? refraction_probe->Render(renderMask) : nullptr;
-
    const Material *const mat = m_ptable->GetMaterial(m_d.m_szMaterial);
+   // EPX, mode performance : simple transparence, si la matiere est vraiment transparente (sinon la piece deviendrait opaque)
+   const Texture *const epxImage = m_ptable->GetImage(m_d.m_szImage);
+   const bool epxSimple = EpxPerf::Rampes() && mat->m_bOpacityActive && (mat->m_fOpacity < 0.98f || (epxImage && !epxImage->IsOpaque()));
+   RenderProbe *const refraction_probe = epxSimple ? nullptr : m_ptable->GetRenderProbe(m_d.m_szRefractionProbe);
+   RenderTarget *const refractions = refraction_probe ? refraction_probe->Render(renderMask) : nullptr;
 
    const bool depthMask = m_d.m_useDepthMask && !m_d.m_addBlend;
 
@@ -1268,7 +1291,8 @@ void Primitive::Render(const unsigned int renderMask)
    }
 
    // Draw the front of the primitive if backface enabled
-   if (depthMask && m_d.m_backfacesEnabled && mat->m_bOpacityActive)
+   static const bool vpinDos = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "avant");
+   if (!vpinDos && depthMask && m_d.m_backfacesEnabled && mat->m_bOpacityActive)
    {
       m_renderer->m_renderDevice->SetRenderState(RenderState::CULLMODE, cullMode);
       m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_basicShader, mat->m_bOpacityActive, m_d.m_vPosition, m_d.m_depthBias, 

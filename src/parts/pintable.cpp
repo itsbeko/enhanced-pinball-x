@@ -795,6 +795,7 @@ HRESULT PinTable::Save()
    // Force saving as we may have upgraded the table version (from pre 10.8 to 10.8) or changed the file path
    m_settings.SetModified(true);
    m_settings.SetIniPath(GetSettingsFileName());
+   EpxReglagesTable();
    m_settings.Save();
 
    return S_OK;
@@ -1426,6 +1427,7 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
       m_settings.SetIniPath(iniPath);
       if (FileExists(iniPath))
          m_settings.Load(false);
+      EpxReglagesTable();
    }
 
    HRESULT hr;

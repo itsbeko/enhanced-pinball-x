@@ -1147,6 +1147,9 @@ void Flasher::UpdateAnimation(const float diff_time_msec)
 
 void Flasher::Render(const unsigned int renderMask)
 {
+   static const bool vpinSans = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "flasher");
+   if (vpinSans)
+      return;
    assert(m_renderer != nullptr);
    const bool isStaticOnly = renderMask & Renderer::STATIC_ONLY;
    const bool isReflectionPass = renderMask & Renderer::REFLECTION_PASS;
@@ -1299,9 +1302,9 @@ void Flasher::Render(const unsigned int renderMask)
 
          m_renderer->m_renderDevice->SetRenderState(RenderState::ZWRITEENABLE, RenderState::RS_FALSE);
          m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
-         m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::SRC_ALPHA);
-         m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, m_d.m_addBlend ? RenderState::INVSRC_COLOR : RenderState::INVSRC_ALPHA);
-         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, m_d.m_addBlend ? RenderState::BLENDOP_REVSUBTRACT : RenderState::BLENDOP_ADD);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, m_d.m_addBlend ? RenderState::ONE : RenderState::SRC_ALPHA);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, m_d.m_addBlend ? RenderState::SRC1_COLOR : RenderState::INVSRC_ALPHA);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_ADD);
 
          m_renderer->m_renderDevice->DrawMesh(m_renderer->m_renderDevice->m_flasherShader, true, pos, m_d.m_depthBias, m_meshBuffer, RenderDevice::TRIANGLELIST, 0, m_numPolys * 3);
 

@@ -102,7 +102,7 @@ string RenderState::GetLog() const
    static const string cull_modes[] = { " ___ "s, " CW  "s, " CCW "s };
    static const string functions[] = { " __ "s, " <  "s, " <= "s, " >  "s, " >= "s };
    static const string blend_modes[] = { " M "s, " A "s, " R "s };
-   static const string blend_functions[] = { "  0  "s, "  1  "s, " SA  "s, " DA  "s, " RSA "s, " RSC "s };
+   static const string blend_functions[] = { "  0  "s, "  1  "s, " SA  "s, " DA  "s, " RSA "s, " RSC "s, " S1C "s };
    string s { "Blend: {"s };
    s.append(blend ? " B " : " _ ");
    s.append(blend ? blend_modes[blend_op] : " _ "s);
@@ -133,7 +133,7 @@ void RenderState::Apply(RenderDevice* device)
       const int src = (m_state & RENDER_STATE_MASK_SRCBLEND) >> RENDER_STATE_SHIFT_SRCBLEND;
       const int dst = (m_state & RENDER_STATE_MASK_DESTBLEND) >> RENDER_STATE_SHIFT_DESTBLEND;
       static constexpr uint64_t blend_functions[]
-         = { BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_DST_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_COLOR };
+         = { BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_DST_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_COLOR, BGFX_STATE_BLEND_FACTOR };
       bgfx_state |= BGFX_STATE_BLEND_FUNC(blend_functions[src], blend_functions[dst]);
       static constexpr uint64_t blend_modes[] = { BGFX_STATE_BLEND_EQUATION_MAX, BGFX_STATE_BLEND_EQUATION_ADD, BGFX_STATE_BLEND_EQUATION_REVSUB };
       bgfx_state |= blend_modes[op];

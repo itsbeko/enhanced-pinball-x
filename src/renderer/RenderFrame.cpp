@@ -5,6 +5,9 @@
 #include "RenderPass.h"
 #include "RenderCommand.h"
 #include "RenderDevice.h"
+#include "VPinCouche.h"
+#include "Epx.h"
+#include "EpxVerif.h"
 
 // Uncomment this for logging pass sorting/splitting
 //#define LOG_PASS_SORTING
@@ -12,6 +15,9 @@
 RenderFrame::RenderFrame(RenderDevice* renderDevice)
    : m_rd(renderDevice)
    , m_rdState(std::make_unique<RenderDeviceState>(renderDevice))
+   , m_vpinCouche(std::make_unique<VPinCouche>())
+   , m_epx(std::make_unique<Epx>())
+   , m_epxVerif(std::make_unique<EpxVerif>())
 {
 }
 
@@ -187,11 +193,14 @@ bool RenderFrame::Execute(const bool log)
       for (auto pass : m_passes) // Always keep renderpasses rendering to an output window framebuffer
          if (lastPass != pass && pass->m_rt->IsBackBuffer())
             lastPass->AddPrecursor(pass);
+      m_vpinCouche->DebutImage(m_passes);
       SortPasses(m_passes.back(), sortedPasses);
       // Sort commands & split on command level dependencies (commands that needs a pass to be executed just before them, used for refracting parts that uses a screen copy just before using it as a shading texture)
       for (std::vector<RenderPass*>::iterator itPass = sortedPasses.begin(); itPass != sortedPasses.end(); ++itPass)
       {
          (*itPass)->SortCommands();
+         if (!m_epxImage)
+            itPass = m_vpinCouche->Applique(sortedPasses, itPass, [this](const string& nom, RenderTarget* rt) { return AddPass(nom, rt); }, [this]() { return NewCommand(); });
          for (std::vector<RenderCommand*>::iterator it = (*itPass)->m_commands.begin(); it != (*itPass)->m_commands.end(); ++it)
          {
             if ((*it)->m_dependency != nullptr && (*it)->m_dependency->m_sortKey == 0)
@@ -199,6 +208,9 @@ bool RenderFrame::Execute(const bool log)
                // Add the pass just before the rendercommand. Warning: this only supports the refraction use scheme where we add a single pass to perform the screen copy
                (*it)->m_dependency->m_sortKey = 1;
                RenderPass* const splitPass = AddPass((*itPass)->m_name + " [Split before " + (*it)->m_dependency->m_name + ']', (*itPass)->m_rt);
+               splitPass->m_epxSuite = (*itPass)->m_epxSuite;
+               splitPass->m_dependencies = (*itPass)->m_dependencies;
+               (*itPass)->m_epxSuite = true;
                splitPass->m_commands.insert(splitPass->m_commands.begin(), (*itPass)->m_commands.begin(), it);
                (*itPass)->m_commands.erase((*itPass)->m_commands.begin(), it);
                it = (*itPass)->m_commands.begin(); // Continue with remaining commands after split
@@ -242,8 +254,20 @@ bool RenderFrame::Execute(const bool log)
       CHECKD3D(m_rd->GetCoreDevice()->BeginScene());
       #endif
 
-      for (RenderPass* pass : sortedPasses)
-         rendered |= pass->Execute(log);
+      if (m_epxImage)
+      {
+         // L'image d'avant d'abord : la bille la lit, dans la scene comme dans son reflet sur le plateau
+         if (auto it = std::ranges::find_if(sortedPasses, [](const RenderPass* p) { return p->m_name.find("image d'avant") != string::npos; }); it != sortedPasses.end())
+            std::rotate(sortedPasses.begin(), it, it + 1);
+         EpxExecute(sortedPasses, log, rendered);
+      }
+      else
+      {
+         m_epx->HorsImage(sortedPasses);
+         for (RenderPass* pass : sortedPasses)
+            rendered |= pass->Execute(log);
+      }
+      m_epxImage = false;
 
       #if defined(ENABLE_BGFX)
       #elif defined(ENABLE_OPENGL)
@@ -274,8 +298,62 @@ bool RenderFrame::Execute(const bool log)
    return rendered;
 }
 
+void RenderFrame::EpxExecute(const vector<RenderPass*>& passes, const bool log, bool& rendered)
+{
+   if (m_epxVerif->Fige(m_rd, m_epxFinale, false))
+      return;
+   m_epx->Analyse(passes);
+   static const char* const quelle = getenv("EPX_DIFF_IMAGE"); // image interne a comparer plutot que l'image finie
+   if (quelle)
+      for (const RenderPass* const p : passes)
+         if (p->m_rt->m_name == quelle)
+         {
+            m_epxFinale = p->m_rt;
+            break;
+         }
+   m_epxVerif->Avant(m_rd, m_epxFinale);
+   EpxPrepa::Avance([](const std::string& n, const uint32_t o) { EpxMatiere::Prepare(n, o); });
+   EpxMatiere::s_permis = true;
+   if (EpxNoire::Actif()) EpxNoire::Ici().Nom("Photo du decor");
+   m_epx->Photographie(passes);
+   Epx::s_actif = true;
+   if (Epx::PlateauAComparer(passes))
+   {
+      for (RenderPass* const p : passes)
+         m_epx->Refaire(p, rendered);
+      Epx::LaPreuve().rt = nullptr;
+      m_epx->HorsImage(passes); // rien d'autre n'a ete dessine : tout sera refait a l'image suivante
+      Epx::s_actif = false;
+      return;
+   }
+   for (size_t i = 0; i < passes.size(); i++)
+   {
+      const Epx::Mode mode = m_epx->ModeDe(i);
+      EpxMatiere::s_permis = !passes[i]->m_name.starts_with("PreRender");
+      if (EpxNoire::Actif()) EpxNoire::Ici().Nom(passes[i]->m_name + " -> " + passes[i]->m_rt->m_name);
+      m_epx->Colle(passes[i], i, false);
+      if (mode == Epx::M_SAUTE)
+      {
+         m_epx->Refaire(passes[i], rendered);
+         m_epx->Colle(passes[i], i, true);
+         continue;
+      }
+      if (passes[i]->m_rt->IsBackBuffer() && m_epx->VersEcran(passes[i], rendered))
+         continue;
+      Epx::s_rects = mode == Epx::M_ZONES ? m_epx->RectsDe(passes[i]->m_rt) : nullptr;
+      rendered |= passes[i]->Execute(log);
+      Epx::s_rects = nullptr;
+      m_epx->Colle(passes[i], i, true);
+   }
+   Epx::s_actif = false;
+   EpxMatiere::s_permis = false;
+   m_epxVerif->Image(*m_epx, m_rd, passes, m_epxFinale);
+   m_epxVerif->Fige(m_rd, m_epxFinale, true);
+}
+
 void RenderFrame::Discard()
 {
+   m_epxImage = false;
    // Recycle commands & passes
    for (RenderPass* pass : m_passes)
    {

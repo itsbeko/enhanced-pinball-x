@@ -41,7 +41,8 @@ EARLY_DEPTH_STENCIL void main()
       pixel1 = texture2D(tex_flasher_A, v_texcoord0);
       if (pixel1.a <= alphaTestValueAB_filterMode_addBlend.x)
       {
-         gl_FragColor = vec4_splat(0.0);
+         gl_FragData[0] = vec4_splat(0.0);
+         gl_FragData[1] = vec4_splat(1.0);
          return;
       }
    }
@@ -50,7 +51,8 @@ EARLY_DEPTH_STENCIL void main()
       pixel2 = texture2D(tex_flasher_B, v_texcoord0);
       if (pixel2.a <= alphaTestValueAB_filterMode_addBlend.y)
       {
-         gl_FragColor = vec4_splat(0.0);
+         gl_FragData[0] = vec4_splat(0.0);
+         gl_FragData[1] = vec4_splat(1.0);
          return;
       }
    }
@@ -83,8 +85,11 @@ EARLY_DEPTH_STENCIL void main()
    }
 
    if (alphaTestValueAB_filterMode_addBlend.w == 0.)
-      gl_FragColor = vec4(result.xyz, saturate(result.a)); // Need to clamp here or we get some saturation artifacts on some tables
+      { gl_FragData[0] = vec4(result.xyz, saturate(result.a)); gl_FragData[1] = vec4_splat(1.0); } // Need to clamp here or we get some saturation artifacts on some tables
    else
-      gl_FragColor = vec4(result.xyz*(-modulateVsAdd*result.a), // negative as it will be blended with '1.0-thisvalue' (the 1.0 is needed to modulate the underlying elements correctly, but not wanted for the term below)
-                     1.0/modulateVsAdd - 1.0);
+   {
+      const vec3 L = result.xyz*result.a;
+      gl_FragData[0] = vec4(L*(1.0 - modulateVsAdd), 1.0);
+      gl_FragData[1] = vec4(vec3_splat(1.0) + modulateVsAdd*L, 1.0);
+   }
 }

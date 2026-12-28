@@ -283,6 +283,8 @@ public:
    std::vector<bgfx::ProgramHandle> m_mipmapPrograms;
 
    uint64_t m_lastGPUFrameLength = 0;
+   uint32_t m_epxNumeroImage = 0; // EPX : derniere image confiee a la puce
+   RenderFrame* EpxImage() const { return m_renderFrame.get(); }
 
 #if BX_PLATFORM_WINDOWS
    void OnInputSampled();

@@ -645,6 +645,9 @@ public:
 #endif
 
    friend class ShaderState;
+   friend class VPinCouche;
+   friend class Epx;
+   friend class EpxMatiere;
 };
 
 
@@ -1003,6 +1006,9 @@ public:
    static bool m_disableMipmaps;
 
 private:
+   friend class VPinCouche;
+   friend class Epx;
+   friend class EpxMatiere;
    Shader* m_shader;
    const bool m_ownStateOffset;
    int* m_stateOffsets; // Position of each uniform inside the state data block

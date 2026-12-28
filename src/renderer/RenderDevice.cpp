@@ -24,6 +24,21 @@
 #endif
 
 #include "RenderDevice.h"
+#include "renderer/VPin.h"
+#include "renderer/Epx.h"
+static void EpxFinImage(const uint32_t numero)
+{
+   if (!EpxNoire::Actif() || !g_pplayer)
+      return;
+   EpxNoire::Image& im = EpxNoire::Ici().Cours();
+   const auto r = [](const FrameProfiler::ProfileSection s) { return (float)g_pplayer->m_renderProfiler->Get(s) / 1000.f; };
+   const auto l = [](const FrameProfiler::ProfileSection s) { return (float)g_pplayer->m_logicProfiler.GetPrev(s) / 1000.f; };
+   im.commandes = r(FrameProfiler::PROFILE_RENDER_SUBMIT); im.attente = r(FrameProfiler::PROFILE_RENDER_WAIT);
+   im.script = l(FrameProfiler::PROFILE_SCRIPT); im.physique = l(FrameProfiler::PROFILE_PHYSICS); im.preparation = l(FrameProfiler::PROFILE_PREPARE_FRAME); im.sommeil = l(FrameProfiler::PROFILE_SLEEP);
+   const uint64_t t = usec();
+   im.flip = (float)(t - EpxNoire::s_avantFlip) / 1000.f;
+   EpxNoire::Ici().Remise(numero, t);
+}
 #include "RenderCommand.h"
 #include "Shader.h"
 #include "VRDevice.h"
@@ -117,6 +132,8 @@ void RenderDevice::tBGFXCallback::traceVargs(const char* _filePath, uint16_t _li
 void RenderDevice::tBGFXCallback::screenShot(
    const char* _filePath, uint32_t _width, uint32_t _height, uint32_t _pitch, bgfx::TextureFormat::Enum _format, const void* _data, uint32_t _size, bool _yflip)
 {
+   if (Epx::Photo2(_filePath, _width, _height, _pitch, _data))
+      return;
    // Note that BGFX has a few bugs regarding screenshots:
    // - DX11 applies an image swizzle to BGRA (like the doc state) but not accounting for the real backbuffer format, hence failing on anything but a RGBA backbuffer (for example HDR)
    // - DX12 does not implement the framebuffer selection and always captures from the base swapchain and returns data on the swapchain format
@@ -914,6 +931,45 @@ void RenderDevice::BGFXDesktopRenderLoop(const bgfx::Init& init)
          if (const bgfx::Stats* const stats = bgfx::getStats(); stats->gpuFrameNum != lastGpuFrameNum)
          {
             m_lastGPUFrameLength = (stats->gpuTimeEnd - stats->gpuTimeBegin) * 1000000ULL / stats->gpuTimerFreq;
+            {
+               static uint64_t epxAvant = 0;
+               const uint64_t epxT = usec();
+               if (epxAvant) EpxDefinition::Ici().Image(m_lastGPUFrameLength / 1000.f, (epxT - epxAvant) / 1000.f, EpxDefinition::Cadence(g_pplayer->GetTargetRefreshRate(), m_outputWnd[0]->GetRefreshRate()));
+               epxAvant = epxT;
+            }
+            static const bool epxMesure = VPin::Nombre("EPX_MESURE", 0) != 0;
+            if (epxMesure)
+            {
+               static const bool detail = VPin::Nombre("EPX_MESURE", 0) >= 3;
+               if (detail)
+               {
+                  static std::map<string, std::pair<double, int>> vues; static int nv = 0;
+                  if (nv == 0) bgfx::setDebug(BGFX_DEBUG_PROFILER);
+                  for (int v = 0; v < stats->numViews; v++)
+                  {
+                     const bgfx::ViewStats& s = stats->viewStats[v];
+                     string nom = s.name; std::erase_if(nom, [](char c) { return c >= '0' && c <= '9'; }); auto& e = vues[nom]; e.first += (s.gpuTimeEnd - s.gpuTimeBegin) * 1000.0 / stats->gpuTimerFreq; e.second++;
+                  }
+                  if (++nv % 1200 == 0)
+                  {
+                     for (const auto& [nom, e] : vues) PLOGI << "EPX passe " << e.first / 1200 << " ms  x" << e.second / 1200.f << "  " << nom;
+                     vues.clear();
+                  }
+               }
+               static vector<float> gpu, cpu, tout; static uint64_t avant = 0, attente = 0;
+               const uint64_t t = usec();
+               if (avant) tout.push_back((t - avant) / 1000.f);
+               avant = t;
+               gpu.push_back((float)((stats->gpuTimeEnd - stats->gpuTimeBegin) * 1000.0 / stats->gpuTimerFreq));
+               cpu.push_back((float)((stats->cpuTimeEnd - stats->cpuTimeBegin) * 1000.0 / stats->cpuTimerFreq));
+               if (gpu.size() >= 600)
+               {
+                  std::ranges::sort(gpu); std::ranges::sort(cpu); std::ranges::sort(tout);
+                  PLOGI << "EPX temps (ms) : puce " << gpu[300] << " (moitie) " << gpu[540] << " (9 sur 10) P95 " << gpu[570] << " P99 " << gpu[594] << " (99 sur 100) ; envoi " << cpu[300] << " ; image complete " << tout[tout.size() / 2] << " / "
+                        << tout[tout.size() * 9 / 10] << " ; preparation " << g_pplayer->m_logicProfiler.GetSlidingAvg(FrameProfiler::PROFILE_PREPARE_FRAME) / 1000.f << " remise " << g_pplayer->m_renderProfiler->GetSlidingAvg(FrameProfiler::PROFILE_RENDER_SUBMIT) / 1000.f;
+                  gpu.clear(); cpu.clear(); tout.clear();
+               }
+            }
             lastGpuFrameNum = stats->gpuFrameNum;
             gpuLengths[gpuLengthPos] = m_lastGPUFrameLength;
             gpuLengthPos = (gpuLengthPos + 1) % gpuLengths.size();
@@ -2186,6 +2242,8 @@ void RenderDevice::NextView()
    }
    m_activeViewId++;
    bgfx::resetView(m_activeViewId);
+   epx_age((uint16_t)m_activeViewId, 0);
+   if (EpxNoire::Actif()) EpxNoire::Ici().Vue((uint16_t)m_activeViewId);
    bgfx::setViewMode(m_activeViewId, bgfx::ViewMode::Sequential);
    bgfx::setViewClear(m_activeViewId, BGFX_CLEAR_NONE);
    bgfx::touch(m_activeViewId);
@@ -2212,9 +2270,12 @@ void RenderDevice::SubmitAndFlipFrame(bool present)
          ++it;
       }
    }
+   EpxNoire::s_avantFlip = usec();
    const uint32_t frameIdx = bgfx::frame(present ? BGFX_FRAME_NONE : BGFX_FRAME_FLUSH);
    if (present)
       m_lastPresentFrameIdx = frameIdx;
+   m_epxNumeroImage = frameIdx;
+   EpxFinImage(frameIdx);
    ResetActiveView();
 }
 #endif

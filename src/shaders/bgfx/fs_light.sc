@@ -21,9 +21,11 @@ EARLY_DEPTH_STENCIL void main()
     const float len = light_dist * lightCenter_maxRange.w;
     const float atten = pow(1.0 - saturate(len), lightColor2_falloff_power.w);
     const vec3 lcolor = mix(lightColor2_falloff_power.xyz, lightColor_intensity.xyz, sqrt(len));
-    gl_FragColor.rgb = lcolor * (-blend_modulate_vs_add.x * atten * lightColor_intensity.w); // negative as it will be blended with '1.0-thisvalue' (the 1.0 is needed to modulate the underlying elements correctly, but not wanted for the term below)
+    vec3 L = lcolor * (atten * lightColor_intensity.w); // VPin : deux sorties, sans négatif. Avant : // negative as it will be blended with '1.0-thisvalue' (the 1.0 is needed to modulate the underlying elements correctly, but not wanted for the term below)
     #ifdef BALLSHADOW
-        gl_FragColor.rgb *= get_light_ball_shadow(lightCenter_maxRange.xyz, light_dir, light_dist);
+        BRANCH if (len < 1.0) // hors portee : L vaut deja 0
+        L *= get_light_ball_shadow(lightCenter_maxRange.xyz, light_dir, light_dist);
     #endif
-    gl_FragColor.a = 1.0 / blend_modulate_vs_add.x - 1.0; //saturate(atten*lightColor_intensity.w);
+    gl_FragData[0] = vec4(L * (1.0 - blend_modulate_vs_add.x), 1.0);
+    gl_FragData[1] = vec4(vec3_splat(1.0) + blend_modulate_vs_add.x * L, 1.0); //saturate(atten*lightColor_intensity.w);
 }

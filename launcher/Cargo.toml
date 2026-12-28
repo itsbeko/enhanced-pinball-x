@@ -1,0 +1,21 @@
+[package]
+name = "epx-launcher"
+version = "1.0.0"
+edition = "2021"
+description = "Enhanced Pinball X: table library and settings"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "wayland"] }
+cfb = "0.17"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rfd = "0.18"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = true

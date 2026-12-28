@@ -7290,7 +7290,10 @@ static const uint8_t fs_pp_copy_spv[896] =
 	0x85, 0x00, 0x00, 0x00, 0x49, 0x00, 0x00, 0x00, 0x3e, 0x00, 0x03, 0x00, 0x5f, 0x00, 0x00, 0x00, // ....I...>..._...
 	0x86, 0x00, 0x00, 0x00, 0xfd, 0x00, 0x01, 0x00, 0x38, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, // ........8.......
 };
+#include "../renderer/EpxShaders.h"
+#define fs_pp_copy_spv fs_epx_agrandit
 static const bgfx::EmbeddedShader fs_pp_copy = BGFX_EMBEDDED_SHADER(fs_pp_copy);
+#undef fs_pp_copy_spv
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Build of fragment shader from fs_pp_bloom.sc to fs_pp_bloom with options: NOSTEREO

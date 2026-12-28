@@ -136,6 +136,7 @@ void Settings::UpdateDefaults()
 
    // Windows default depends on the display device specs
    SDL_InitSubSystem(SDL_INIT_VIDEO);
+   reg.Register(GetWindow_Mode_Property(VPXWindowId::VPXWINDOW_ScoreView)->WithDefault(GetPlayer_BGSet() == 0 ? VPX::RenderOutput::OutputMode::OM_EMBEDDED : VPX::RenderOutput::OutputMode::OM_DISABLED));
    for (int i = 0; i < 4; i++)
    {
       VPX::RenderOutput::OutputMode mode = i == VPXWindowId::VPXWINDOW_Playfield ? VPX::RenderOutput::OutputMode::OM_WINDOW : (VPX::RenderOutput::OutputMode)GetWindow_Mode(i);
@@ -165,6 +166,14 @@ void Settings::UpdateDefaults()
          const auto w = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSWidth(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Width(VPXWindowId::VPXWINDOW_Playfield);
          const auto h = GetWindow_FullScreen(VPXWindowId::VPXWINDOW_Playfield) ? GetWindow_FSHeight(VPXWindowId::VPXWINDOW_Playfield) : GetWindow_Height(VPXWindowId::VPXWINDOW_Playfield);
          #endif
+         if (i == VPXWindowId::VPXWINDOW_ScoreView)
+         {
+            reg.Register(GetWindow_Width_Property(i)->WithDefault(w * 3 / 10));
+            reg.Register(GetWindow_Height_Property(i)->WithDefault(w * 3 / 40));
+            reg.Register(GetWindow_WndX_Property(i)->WithDefault(w / 100));
+            reg.Register(GetWindow_WndY_Property(i)->WithDefault(w / 100));
+            break;
+         }
          reg.Register(GetWindow_Width_Property(i)->WithDefault(w / 4));
          reg.Register(GetWindow_Height_Property(i)->WithDefault(min(w * 4 / 9, h)));
          break;

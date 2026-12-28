@@ -2,6 +2,7 @@
 
 #include "core/stdafx.h"
 #include "RenderPass.h"
+#include "VPin.h"
 #include "RenderCommand.h"
 #include "RenderDevice.h"
 
@@ -26,6 +27,7 @@ void RenderPass::Reset(const string& name, RenderTarget* const rt)
    m_areaOfInterest.x = m_areaOfInterest.y = m_areaOfInterest.z = m_areaOfInterest.w = FLT_MAX;
    m_depthReadback = false;
    m_sortKey = 0;
+   m_epxSuite = false;
    m_mergeable = true;
    ClearCommands();
    m_dependencies.clear();
@@ -131,6 +133,9 @@ void RenderPass::SortCommands()
          // since before 10.8, playfield was always rendered before all other parts, with alpha testing and depth writing.
          if (r1->GetDepth() != r2->GetDepth() && fabsf(r1->GetDepth() - r2->GetDepth()) > 50000.f)
             return r1->GetDepth() > r2->GetDepth(); // Back to front
+
+         if (VPin::TriProfondeur() && r1->GetDepth() != r2->GetDepth())
+            return r1->GetDepth() < r2->GetDepth(); // la puce Intel perd plus à recolorier un pixel qu'à changer de shader
 
          // Sort by shader to limit the number of shader changes
          if (r1->GetShaderState()->GetTechnique() != r2->GetShaderState()->GetTechnique())
@@ -242,9 +247,9 @@ bool RenderPass::Execute(const bool log)
       #if defined(ENABLE_BGFX)
       if (m_areaOfInterest.x != FLT_MAX)
          bgfx::setViewScissor(m_rt->GetRenderDevice()->m_activeViewId, left, m_rt->GetHeight() - top, right - left, top - bottom);
-      #if defined(_DEBUG)
-      bgfx::setViewName(m_rt->GetRenderDevice()->m_activeViewId, m_name.append(" [RT=").append(m_rt->m_name).append(1,']').c_str());
-      #endif
+      static const bool epxNoms = getenv("EPX_MESURE") && atoi(getenv("EPX_MESURE")) >= 3;
+      if (epxNoms)
+         bgfx::setViewName(m_rt->GetRenderDevice()->m_activeViewId, (m_name + " -> " + m_rt->m_name).c_str());
       #endif
       for (RenderCommand* cmd : m_commands)
          cmd->Execute(m_rt->m_nLayers, log);

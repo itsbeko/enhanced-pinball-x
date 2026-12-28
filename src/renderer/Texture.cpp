@@ -462,7 +462,14 @@ void BaseTexture::Update(std::shared_ptr<BaseTexture>& tex, const unsigned int w
       {
          assert(tex->pitch() * tex->height() == width * height * pixelSize);
          if (tex->data() != image && image)
-            memcpy(tex->data(), image, width * height * pixelSize);
+         {
+            if (memcmp(tex->data(), image, (size_t)width * height * pixelSize) == 0)
+               return; // EPX
+            if (tex->m_epxPoints.size() == (size_t)width * height)
+               for (size_t i = 0; i < tex->m_epxPoints.size(); i++)
+                  tex->m_epxPoints[i] |= memcmp((const uint8_t*)tex->data() + i * pixelSize, (const uint8_t*)image + i * pixelSize, pixelSize) != 0;
+            memcpy(tex->data(), image, (size_t)width * height * pixelSize);
+         }
          tex->m_aliases.clear();
          if (g_pplayer)
             g_pplayer->m_renderer->m_renderDevice->m_texMan.SetDirty(tex.get());

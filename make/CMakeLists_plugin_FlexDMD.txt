@@ -191,13 +191,17 @@ if(BUILD_SHARED)
             add_custom_command(TARGET FlexDMDPlugin POST_BUILD
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL364.dll" "${PLUGINS_DIR}/flexdmd/SDL364.dll"
                COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/SDL3_image64.dll" "${PLUGINS_DIR}/flexdmd/SDL3_image64.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libiconv-2.dll" "${PLUGINS_DIR}/flexdmd/libiconv-2.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libbz2-1.dll" "${PLUGINS_DIR}/flexdmd/libbz2-1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/liblzma-5.dll" "${PLUGINS_DIR}/flexdmd/liblzma-5.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libwinpthread-1.dll" "${PLUGINS_DIR}/flexdmd/libwinpthread-1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/zlib1.dll" "${PLUGINS_DIR}/flexdmd/zlib1.dll"
-               COMMAND "${CMAKE_COMMAND}" -E copy ${FLEXDMD_FFMPEG_DLLS} "${PLUGINS_DIR}/flexdmd"
             )
+            if(FLEXDMD_FFMPEG_DLLS)
+               add_custom_command(TARGET FlexDMDPlugin POST_BUILD
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libiconv-2.dll" "${PLUGINS_DIR}/flexdmd/libiconv-2.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libbz2-1.dll" "${PLUGINS_DIR}/flexdmd/libbz2-1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/liblzma-5.dll" "${PLUGINS_DIR}/flexdmd/liblzma-5.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/libwinpthread-1.dll" "${PLUGINS_DIR}/flexdmd/libwinpthread-1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy "${RUNTIME_LIBS_DIR}/zlib1.dll" "${PLUGINS_DIR}/flexdmd/zlib1.dll"
+                  COMMAND "${CMAKE_COMMAND}" -E copy ${FLEXDMD_FFMPEG_DLLS} "${PLUGINS_DIR}/flexdmd"
+               )
+            endif()
          elseif (ARCH STREQUAL "x86")
             file(GLOB FLEXDMD_FFMPEG_DLLS
                "${RUNTIME_LIBS_DIR}/avcodec-*.dll"

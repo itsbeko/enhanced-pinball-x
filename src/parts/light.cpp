@@ -9,6 +9,7 @@
 #include "renderer/IndexBuffer.h"
 #include "renderer/RenderCommand.h"
 #include "renderer/Renderer.h"
+#include "renderer/EpxPerf.h"
 #include "renderer/Shader.h"
 #include "renderer/trace.h"
 #include "renderer/VertexBuffer.h"
@@ -17,6 +18,7 @@
 #include "ui/win/WinEditor.h"
 #include "utils/bulb.h"
 #include "utils/color.h"
+#include "parts/ball.h"
 
 
 #define NUM_RGB_BLINK_PATTERN 33 //!! remove
@@ -322,13 +324,13 @@ void Light::UpdateAnimation(const float diff_time_msec)
       case FADER_LINEAR:
          if (m_currentIntensity < targetIntensity)
          {
-            m_currentIntensity += m_d.m_fadeSpeedUp * diff_time_msec;
+            m_currentIntensity += m_d.m_fadeSpeedUp * EpxPerf::Fondu() * diff_time_msec;
             if (m_currentIntensity > targetIntensity)
                m_currentIntensity = targetIntensity;
          }
          else if (m_currentIntensity > targetIntensity)
          {
-            m_currentIntensity -= m_d.m_fadeSpeedDown * diff_time_msec;
+            m_currentIntensity -= m_d.m_fadeSpeedDown * EpxPerf::Fondu() * diff_time_msec;
             if (m_currentIntensity < targetIntensity)
                m_currentIntensity = targetIntensity;
          }
@@ -338,7 +340,7 @@ void Light::UpdateAnimation(const float diff_time_msec)
          if (m_d.m_intensity != 0.f && m_d.m_intensity_scale != 0.f)
          {
             const float inv_fadeSpeed = (m_currentIntensity < targetIntensity ? m_d.m_fadeSpeedUp : m_d.m_fadeSpeedDown) / (m_d.m_intensity * m_d.m_intensity_scale); // 1.0 / (Fade speed in ms)
-            const float remaining_time = min(0.5f, diff_time_msec * static_cast<float>(0.001 * 40.0) * inv_fadeSpeed); // Apply a speed factor (a bulb with this characteristics reaches full power between 30 and 40ms so we modulate around this). We clamp at 500ms since it may cause precision issue and the bulb will reach a stable state anyway
+            const float remaining_time = min(0.5f, diff_time_msec * static_cast<float>(0.001 * 40.0) * EpxPerf::Fondu() * inv_fadeSpeed); // Apply a speed factor (a bulb with this characteristics reaches full power between 30 and 40ms so we modulate around this). We clamp at 500ms since it may cause precision issue and the bulb will reach a stable state anyway
             if (lightState != 0.f)
             {
                const float U = 6.3f * sqrtf(sqrtf(lightState)); //=powf(lightState, 0.25f); // Modulating by Emission^0.25 is not fully correct (ignoring visible/non visible wavelengths) but an acceptable approximation
@@ -353,6 +355,18 @@ void Light::UpdateAnimation(const float diff_time_msec)
       }
       break;
       }
+   }
+
+   // EPX_LUEUR=1 : une lampe eteinte par le script qui eclaire encore apres 1,5 s
+   static const bool epxLueur = getenv("EPX_LUEUR") != nullptr;
+   if (epxLueur)
+   {
+      static std::map<const Light*, float> depuis;
+      float& d = depuis[this];
+      const bool reste = lightState == 0.f && !(fabsf(m_currentIntensity) <= 0.001f);
+      if (reste && d < 1500.f && d + diff_time_msec >= 1500.f)
+         PLOGI << "EPX lueur " << MakeString(m_wzName) << " force " << m_currentIntensity << " base " << m_d.m_intensity << " echelle " << m_d.m_intensity_scale << " vitesses " << m_d.m_fadeSpeedUp << " " << m_d.m_fadeSpeedDown << " fondu " << (int)m_d.m_fader;
+      d = reste ? d + diff_time_msec : 0.f;
    }
 
    if (m_previousIntensity != m_currentIntensity)
@@ -549,6 +563,9 @@ void Light::UpdateMeshBuffer()
 
 void Light::Render(const unsigned int renderMask)
 {
+   static const bool vpinSans = getenv("VPIN_SANS") && strstr(getenv("VPIN_SANS"), "light");
+   if (vpinSans)
+      return;
    assert(m_renderer != nullptr);
    const bool isStaticOnly = renderMask & Renderer::STATIC_ONLY;
    const bool isDynamicOnly = renderMask & Renderer::DYNAMIC_ONLY;
@@ -720,6 +737,19 @@ void Light::Render(const unsigned int renderMask)
             return;
       }
 
+      static const float vpinSeuil = getenv("VPIN_LAMPE_SEUIL") ? (float)atof(getenv("VPIN_LAMPE_SEUIL")) : 0.0008f;
+      static const bool vpinJ = getenv("VPIN_JOURNAL") != nullptr; static unsigned int vpinN[3] = {}; // vues, presque éteintes, dans le tampon
+      const float vpinForce = fabsf(m_currentIntensity) * (isLightBuffer ? m_d.m_transmissionScale : 1.f)
+         * max(max(max(lightColor_intensity.x, lightColor_intensity.y), lightColor_intensity.z), max(max(lightColor2_falloff_power.x, lightColor2_falloff_power.y), lightColor2_falloff_power.z));
+      if (vpinJ)
+      {
+         vpinN[0]++; vpinN[1] += vpinForce < 0.0008f; vpinN[2] += isLightBuffer;
+         static unsigned int image = 0; static unsigned int n = 0;
+         if (image != g_pplayer->m_overall_frames) { image = g_pplayer->m_overall_frames; if (++n == 300) { PLOGI << "VPin lampes par image : " << vpinN[0] / 300.f << ", presque eteintes " << vpinN[1] / 300.f << ", tampon " << vpinN[2] / 300.f; n = 0; vpinN[0] = vpinN[1] = vpinN[2] = 0; } }
+      }
+      if (m_d.m_BulbLight && vpinForce < vpinSeuil)
+         return;
+
       // Tint color based on filament temperature
       if (m_d.m_fader == FADER_INCANDESCENT)
       {
@@ -770,8 +800,8 @@ void Light::Render(const unsigned int renderMask)
 
          m_renderer->m_renderDevice->EnableAlphaBlend(false, false, false);
          //m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND,  RenderState::SRC_ALPHA);  // add the light contribution
-         m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::INVSRC_COLOR); // but also modulate the light first with the underlying elements by (1+lightcontribution, e.g. a very crude approximation of real lighting)
-         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_REVSUBTRACT);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::ONE); m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::SRC1_COLOR); // but also modulate the light first with the underlying elements by (1+lightcontribution, e.g. a very crude approximation of real lighting)
+         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_ADD);
 
          lightColor_intensity.w = m_currentIntensity * 0.02f; //!! make configurable?
          //lightColor_intensity.w = m_currentIntensity * 0.5f;
@@ -825,10 +855,26 @@ void Light::Render(const unsigned int renderMask)
       {
          m_renderer->m_renderDevice->SetRenderState(RenderState::ALPHABLENDENABLE, RenderState::RS_TRUE);
          m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::SRC_ALPHA);  // add the lightcontribution
-         m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::INVSRC_COLOR); // but also modulate the light first with the underlying elements by (1+lightcontribution, e.g. a very crude approximation of real lighting)
-         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_REVSUBTRACT);
+         m_renderer->m_renderDevice->SetRenderState(RenderState::SRCBLEND, RenderState::ONE); m_renderer->m_renderDevice->SetRenderState(RenderState::DESTBLEND, RenderState::SRC1_COLOR); // but also modulate the light first with the underlying elements by (1+lightcontribution, e.g. a very crude approximation of real lighting)
+         m_renderer->m_renderDevice->SetRenderState(RenderState::BLENDOP, RenderState::BLENDOP_ADD);
          shader->SetFloat(SHADER_blend_modulate_vs_add, isLightBuffer ? 0.0001f : clamp(m_d.m_modulate_vs_add, 0.0001f, 0.9999f)); // avoid 0, as it disables the blend and avoid 1 as it looks not good with day->night changes // in the separate bulb light render stage only enable additive
-         shader->SetTechnique(m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS ? SHADER_TECHNIQUE_bulb_light_with_ball_shadows : SHADER_TECHNIQUE_bulb_light);
+         static const bool vpinToutes = getenv("VPIN_OMBRES_TOUTES") != nullptr;
+         bool vpinOmbre = m_d.m_shadows == ShadowMode::RAYTRACED_BALL_SHADOWS;
+         if (vpinOmbre && !vpinToutes)
+         {
+            vpinOmbre = false;
+            for (const Ball* const ball : g_pplayer->m_vball)
+            {
+               const Vertex3Ds& p = ball->m_hitBall.m_d.m_pos;
+               const float dx = p.x - center_range.x, dy = p.y - center_range.y, dz = p.z - center_range.z, portee = max(m_d.m_falloff, 0.1f) + ball->m_hitBall.m_d.m_radius + 5.f;
+               if (dx * dx + dy * dy + dz * dz <= portee * portee)
+               {
+                  vpinOmbre = true;
+                  break;
+               }
+            }
+         }
+         shader->SetTechnique(vpinOmbre ? SHADER_TECHNIQUE_bulb_light_with_ball_shadows : SHADER_TECHNIQUE_bulb_light);
       }
 
       Vertex3Ds pos0(0.f, 0.f, 0.f);

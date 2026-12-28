@@ -52,6 +52,7 @@ public:
       DST_ALPHA = 3,
       INVSRC_ALPHA = 4,
       INVSRC_COLOR = 5,
+      SRC1_COLOR = 6, // VPin : deuxième sortie du shader
       //Color mask
       RGBMASK_NONE = 0x00000000u,
       RGBMASK_RGBA = 0x0000000Fu,

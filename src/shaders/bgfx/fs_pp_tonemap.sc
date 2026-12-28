@@ -449,7 +449,11 @@ vec3 FBDither(const vec3 color, /*const int2 pos*/const vec2 tex0)
 
 #ifndef BLUE_NOISE_DITHER
    //return DitherVlachos(floor(tex0*(1.0/w_h_height.xy)+0.5) + w_h_height.z/*w*/, color);       // note that w_h_height.w is the same nowadays
-   return blue_gauss_noise(floor(tex0*(1.0/w_h_height.xy)+0.5) + 0.07*w_h_height.z/*w*/, color); // dto.
+   {
+      const vec2 p = floor(tex0*(1.0/w_h_height.xy)+0.5);
+      const float r = fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - fract(52.9829189 * fract(dot(p, vec2(0.00583715, 0.06711056)) + 0.37));
+      return color + vec3(r, -r, r) * (0.5 / 255.0);
+   }
 #else // needs tex_ao_dither
    const float quantSteps = 256.0; //!! how to choose/select this for 5/6/5bit??
 

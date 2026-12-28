@@ -57,7 +57,9 @@ float GeometricOpacity(const float NdotV, const float alpha, const float blendin
 
 vec3 FresnelSchlick(const vec3 spec, const float LdotH, const float edge)
 {
-    return spec + (vec3(edge,edge,edge) - spec) * pow(1.0 - LdotH, 5.); // UE4: vec3(edge,edge,edge) = saturate(50.0*spec.g)
+    const float x1 = 1.0 - LdotH;
+    const float x2 = x1 * x1;
+    return spec + (vec3(edge,edge,edge) - spec) * (x2 * x2 * x1); // UE4: vec3(edge,edge,edge) = saturate(50.0*spec.g)
 }
 
 //
@@ -80,7 +82,9 @@ vec3 DoPointLight(const vec3 pos, const vec3 N, const vec3 V, const vec3 diffuse
       Out = diffuse * ((NdotL + Roughness_WrapL_Edge_Thickness.y) / sqr(1.0+Roughness_WrapL_Edge_Thickness.y));
 
    // add glossy component (modified ashikhmin/blinn bastard), not fully energy conserving, but good enough
-   BRANCH if (NdotL > 0.0)
+   const float sqrl_lightDir = dot(lightDir,lightDir); // tweaked falloff to have ranged lightsources
+   const float range2 = cAmbient_LightRange.w*cAmbient_LightRange.w;
+   BRANCH if (NdotL > 0.0 && sqrl_lightDir < range2)
    {
      const vec3 H = normalize(L + V); // half vector
      const float NdotH = dot(N, H);
@@ -93,8 +97,7 @@ vec3 DoPointLight(const vec3 pos, const vec3 N, const vec3 V, const vec3 diffuse
    //float fAtten = saturate( 1.0 - dot(lightDir/cAmbient_LightRange.w, lightDir/cAmbient_LightRange.w) );
    //float fAtten = 1.0/dot(lightDir,lightDir); // original/correct falloff
 
-   const float sqrl_lightDir = dot(lightDir,lightDir); // tweaked falloff to have ranged lightsources
-   float fAtten = saturate(1.0 - sqrl_lightDir*sqrl_lightDir/(cAmbient_LightRange.w*cAmbient_LightRange.w*cAmbient_LightRange.w*cAmbient_LightRange.w)); //!! pre-mult/invert cAmbient_LightRange.w?
+   float fAtten = saturate(1.0 - sqrl_lightDir*sqrl_lightDir/(range2*range2));
    fAtten = fAtten*fAtten/(sqrl_lightDir + 1.0);
 
    vec3 ambient = glossy;
@@ -119,7 +122,7 @@ vec3 DoEnvmapDiffuse(const vec3 N, const vec3 diffuse)
 // very very crude approximation by abusing miplevels
 vec3 DoEnvmapGlossy(const vec3 N, const vec3 V, const vec2 Ruv, const vec3 glossy, const float glossyPower)
 {
-   const float mip = min(log2(fenvEmissionScale_TexWidth.y * sqrt(3.0)) - 0.5*log2(glossyPower + 1.0), log2(fenvEmissionScale_TexWidth.y)-1.); //!! do diffuse lookup instead of this limit/min, if too low?? and blend?
+   const float mip = log2(fenvEmissionScale_TexWidth.y * min(1.7320508 * inversesqrt(glossyPower + 1.0), 0.5)); //!! do diffuse lookup instead of this limit/min, if too low?? and blend?
    const vec3 env = texture2DLod(tex_env, Ruv, mip).xyz;
    return glossy * env*fenvEmissionScale_TexWidth.x;
 }
