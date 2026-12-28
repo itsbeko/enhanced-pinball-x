@@ -41,13 +41,13 @@
 
 A pinball table hardly moves. The ball, two flippers and a few lamps change, and the rest of the picture stays the same. Visual Pinball X still builds a full new picture for every image. **EPX draws again only the parts that change.**
 
-<table>
-  <tr>
-    <td width="33%" valign="top"><h4>Less to draw</h4>The screen is cut into 64 × 64 cells. EPX works out which ones a ball, a flipper or a lamp can touch, and leaves the others alone. When nothing changes, nothing is drawn.</td>
-    <td width="33%" valign="top"><h4>Two picture modes</h4><b>Exact</b> aims for the same picture as Visual Pinball X. <b>Performance</b> is for small chips: shorter lamp fades, simpler clear plastics, lighter colours, and a resolution chosen for each table.</td>
-    <td width="33%" valign="top"><h4>Ready before the first ball</h4>What the graphics driver has to compile is compiled behind the loading screen, not in the middle of your game.</td>
-  </tr>
-</table>
+<!-- CARDS -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-less-dark.svg"><img src="docs/readme/card-less-light.svg" width="270" alt="Less to draw. The screen is cut into 64 × 64 cells. EPX works out which ones a ball, a flipper or a lamp can touch, and leaves the others alone. When nothing changes, nothing is drawn."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-modes-dark.svg"><img src="docs/readme/card-modes-light.svg" width="270" alt="Two picture modes. Exact aims for the same picture as Visual Pinball X. Performance is for small chips: shorter lamp fades, simpler clear plastics, lighter colours, and a resolution chosen for each table."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-ready-dark.svg"><img src="docs/readme/card-ready-light.svg" width="270" alt="Ready before the first ball. What the graphics driver has to compile is compiled behind the loading screen, not in the middle of your game."></picture>
+</p>
+<!-- /CARDS -->
 
 ROMs, score displays (DMD) and backglasses work as they do in Visual Pinball.
 
