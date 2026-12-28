@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="138" height="52" viewBox="0 0 138 52" role="img" aria-label="How it works" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<defs><radialGradient id="b" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#a9adb2"/><stop offset="1" stop-color="#3c4045"/></radialGradient><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef0f2"/></linearGradient></defs>
+
+<rect x="6.5" y="6.5" width="125" height="39" rx="20" fill="#f6f7f8" stroke="#dfe2e5"/><text x="69.0" y="31" font-size="14" font-weight="500" text-anchor="middle" fill="#161616">How it works</text>
+</svg>

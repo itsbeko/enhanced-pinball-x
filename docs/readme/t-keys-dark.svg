@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="116" viewBox="0 0 560 116" role="img" aria-label="Keys. The ones you need to start." font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<defs><radialGradient id="b" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#a9adb2"/><stop offset="1" stop-color="#3c4045"/></radialGradient><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f45"/><stop offset="1" stop-color="#2a2e33"/></linearGradient></defs>
+
+<text x="280" y="66" font-size="34" font-weight="700" text-anchor="middle" fill="#f2f2f2" letter-spacing="-.6">Keys</text><text x="280" y="96" font-size="17" font-weight="400" text-anchor="middle" fill="#a3a8ae">The ones you need to start.</text>
+</svg>
