@@ -72,6 +72,9 @@ ROMs, score displays (DMD) and backglasses work as they do in Visual Pinball.
 | <kbd>F12</kbd> | All the settings |
 | <kbd>Esc</kbd> | Menu, quit |
 
+> [!IMPORTANT]
+> **EPX 1.0 is based on Visual Pinball X 10.8.1**, as it was on 20 August 2026. Changes made to Visual Pinball X since then are not included. Tables made for 10.9 may not work properly yet.
+
 Tables and ROMs are not included. You need a 64-bit processor with AVX2 (most since 2013) and a graphics chip with Vulkan. The launcher is in English and French.
 
 <details>
